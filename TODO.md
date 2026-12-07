@@ -33,7 +33,7 @@ Legend: `[x]` done · `[ ]` open · `[~]` in progress · 🔒 blocked (reason gi
 - [ ] Retry Flash-Lite (503s on Monday): config B depends on it
 - [ ] 🔒 Confirm Google's cache lifetime from logs; check whether a Sonnet effort change (standard ↔ frontier) keeps the cache (needs keys)
 - [ ] Review `nickpkg/pi-auto-model` and `pi-shift-router` code; update `docs/PRIOR_ART.md`
-- [ ] Run script: one command runs any configuration A–F on a task list (`scripts/run_config.sh`)
+- [x] Run script: one command runs any configuration A–F on a task list (`scripts/run_config.sh`, settings in `configs/A.env`–`F.env`). All six checked with `DRY_RUN=1` (C prints its skip reason)
 - [ ] Trace merge script: decision + usage + verifier outcome into one record per decision (`scripts/merge_traces.py`)
 
 ## Wednesday 2026-12-09: INTERIM due 21:00 UTC

@@ -49,6 +49,31 @@ docker run --rm --network none -v $PWD/midrun:/exp -v $PWD/smoke:/smoke \
   -v $PWD/../../plugin/dist:/plugin -v $PWD/smoke/out:/out midrun-pi:1.8.0 bash /smoke/run.sh
 ```
 
+## Run a configuration
+
+One command runs any configuration (A–F) through Harbor on a list of tasks. Settings for each live in
+`configs/<X>.env`.
+
+```bash
+scripts/fetch_node.sh                          # once per machine: Node tarball for the Pi install (sha256-checked)
+npm --prefix plugin run build                  # build the plugin the adapter uploads
+scripts/run_config.sh A tasks/tuning.txt 3     # config A, 20 tuning tasks, 3 samples each
+scripts/run_config.sh F                        # config F defaults to tasks/tuning-f-subset.txt
+DRY_RUN=1 scripts/run_config.sh D              # validate only
+```
+
+| Config | What runs | Settings |
+|---|---|---|
+| A | Pi pinned to Sonnet 5.5, default effort (baseline) | `configs/A.env` |
+| B | Pi pinned to Gemini 3.1 Flash-Lite | `configs/B.env` |
+| C | pi-jev-router: **skipped** (no Vercel AI Gateway key for Jev) | `configs/C.env` |
+| D | Pi + router, engine 1 (rules) | `configs/D.env` |
+| E | Pi + router, engine 2 (logreg) | `configs/E.env` |
+| F | mini-swe-agent with Sonnet 5.5, 10 tuning tasks | `configs/F.env` |
+
+Provider keys go in `.env` at the repo root (git-ignored): `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`.
+Results land in `runs/<config>-<label>-<timestamp>/`; router traces and receipts in each trial's `agent/router/`.
+
 ## Engineer controls
 
 - `/route` shows the latest decisions in plain words and the current state.
