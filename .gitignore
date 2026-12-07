@@ -7,3 +7,6 @@ jobs/
 docs/experiments/smoke/.last
 __pycache__/
 cache/
+
+# Per-configuration settings (no secrets) are tracked; keys stay in the root .env.
+!configs/*.env
