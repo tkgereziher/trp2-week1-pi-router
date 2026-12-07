@@ -1,0 +1,4 @@
+{"req":1,"model":"mock-a","n_messages":2,"last_role":"user","reasoning_effort":"medium"}
+{"req":2,"model":"mock-a","n_messages":4,"last_role":"tool","reasoning_effort":"medium"}
+{"req":3,"model":"mock-a","n_messages":6,"last_role":"tool","reasoning_effort":"medium"}
+{"req":4,"model":"mock-a","n_messages":8,"last_role":"tool","reasoning_effort":"medium"}

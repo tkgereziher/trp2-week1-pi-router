@@ -69,8 +69,14 @@ export function tierIndex(p: Policy, name: string): number {
   return p.tiers.findIndex((t) => t.name === name);
 }
 
-export function tierForModel(p: Policy, model: string): Tier | undefined {
-  return p.tiers.find((t) => t.model === model);
+/** Tiers can share a model at different efforts, so match the effort too when it is known. */
+export function tierForModel(p: Policy, model: string, effort?: string): Tier | undefined {
+  return p.tiers.find((t) => t.model === model && (effort === undefined || t.effort === effort)) ?? (effort === undefined ? undefined : p.tiers.find((t) => t.model === model));
+}
+
+/** The pinned model as a tier. Routing off means plain Pi: exactly this model and effort, no floors. */
+export function pinnedTier(p: Policy): Tier {
+  return { name: "pinned", model: p.pinned.model, effort: p.pinned.effort };
 }
 
 // ---- sensitive-path floors -------------------------------------------------
@@ -162,8 +168,17 @@ export function decide(p: Policy, d: DecideInput): PolicyDecision & { estimate: 
 
   // 1. routing off
   if (!d.routingEnabled) {
-    const idx = Math.max(0, p.tiers.findIndex((t) => t.model === p.pinned.model));
-    return out(idx, "routing_off", "Routing is switched off, so the pinned model is used.");
+    const tier = pinnedTier(p);
+    return {
+      tier,
+      rule: "routing_off",
+      explanation: `Routing is switched off, so every call uses the pinned model (${tier.model}, ${tier.effort} effort).`,
+      floorTier: floor.tier,
+      engineTier: null,
+      candidateTier: tier.name,
+      switched: d.currentTier !== tier.name,
+      estimate: null,
+    };
   }
 
   // 2. hard ceiling

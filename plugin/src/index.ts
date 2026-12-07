@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
 import { actualCostUsd, estimateSwitch } from "./cost.js";
-import { decide, loadPolicy, tierForModel, type Policy } from "./policy.js";
+import { decide, loadPolicy, pinnedTier, type Policy } from "./policy.js";
 import { SignalTracker } from "./signals.js";
 import { TraceWriter } from "./trace.js";
 import { rulesEngine } from "./engines/rules.js";
@@ -198,7 +198,7 @@ export default function router(pi: ExtensionAPI) {
   pi.on("turn_start", async (e, ctx) => {
     const t0 = performance.now();
     const curModel = modelKey(ctx.model);
-    currentTier ??= enabled ? policy.tiers.find((t) => t.name === policy.start_tier)! : (tierForModel(policy, curModel) ?? policy.tiers[0]);
+    currentTier ??= enabled ? policy.tiers.find((t) => t.name === policy.start_tier)! : pinnedTier(policy);
     const usage = ctx.getContextUsage();
     const prefix = usage?.tokens ?? lastPrefix;
     const features = signals.features(prefix, spentUsd);
@@ -330,9 +330,9 @@ export default function router(pi: ExtensionAPI) {
       if (cmd === "off") {
         enabled = false;
         manualPin = null;
-        const pinned: Tier = { name: "pinned", model: policy.pinned.model, effort: policy.pinned.effort };
+        const pinned = pinnedTier(policy);
         await apply(ctx, pinned);
-        currentTier = tierForModel(policy, pinned.model) ?? pinned;
+        currentTier = pinned;
         trace.write("event", { event: "routing_off", pinned: policy.pinned });
         ctx.ui.notify(`Routing OFF. Every call now uses ${policy.pinned.model} (${policy.pinned.effort}).`, "info");
         return;
@@ -382,7 +382,7 @@ export default function router(pi: ExtensionAPI) {
         recentLatencyMs: {},
         estimate: () => estimateSwitch("none", "none", prices(ctx, policy.pinned.model), prices(ctx, policy.pinned.model), { prefixTokens: 0, newInputTokens: 0, outputTokens: 0 }, cache, Date.now()),
       });
-      const tier = enabled ? floor.tier : { name: "pinned", model: policy.pinned.model, effort: policy.pinned.effort };
+      const tier = enabled ? floor.tier : pinnedTier(policy);
       const prompt = renderSpec(spec);
       const id = trace.nextId("s");
       trace.write("decision", {

@@ -1,0 +1,6 @@
+Router receipt (rules@1.0.0, policy smoke-1)
+  7 model calls, 1 switches, 0 sub-tasks
+  model mix: mock/mock-b: 2 calls, $0.0031; mock/mock-a: 5 calls, $0.1263
+  cost: $0.1293   cache hit rate: 0.0%
+  pinned to mock/mock-a: ~$0.1417 (estimate)
+  router decision time: 3.9 ms total

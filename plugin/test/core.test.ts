@@ -88,7 +88,10 @@ test("step-up on failure signals ignores the engine", () => {
 });
 
 test("routing off returns the pinned model; hard ceiling drops to cheapest above floor", () => {
-  assert.equal(decide(policy, base({ routingEnabled: false })).tier.model, policy.pinned.model);
+  const off = decide(policy, base({ routingEnabled: false, touchedPaths: ["payments/x.py"] }));
+  assert.equal(off.tier.model, policy.pinned.model);
+  assert.equal(off.tier.effort, policy.pinned.effort); // tiers share Sonnet at two efforts: must not pick the low one
+  assert.equal(off.rule, "routing_off");
   const d = decide(policy, base({ features: feat({ spentUsd: 5 }) }));
   assert.equal(d.tier.name, "economy");
   assert.equal(d.rule, "cost_ceiling");

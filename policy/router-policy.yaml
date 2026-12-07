@@ -7,27 +7,31 @@
 # Change this file through a pull request, bump `version`, and run
 # `scripts/replay.py` over past traces before merging (see REPLAY.md).
 
-version: 1.0.0
+version: 1.1.0
 
 # Routing on or off. When off, every call uses `pinned` below, exactly
 # like plain Pi. Engineers can also turn it off for their own session
 # with `/route off`.
 routing_enabled: true
 
-# The single model used when routing is off (configuration A's model).
+# The single model used when routing is off (configuration A's model, at Pi's
+# default effort, which is "medium" in Pi 1.8.0).
 pinned:
   model: anthropic/claude-sonnet-5-5
   effort: medium
 
 # Tiers, cheapest first. A "tier" is a model plus how hard it thinks.
-# Only models listed here may ever be chosen.
+# Only models listed here may ever be chosen. Pool: two models from two
+# providers; Sonnet 5.5 costs 8x Flash-Lite per input token, 6.7x per output.
+# The middle tier is the same model as the top one at lower effort, so moving
+# between them changes effort only, never the model.
 tiers:
   - name: economy
     model: google/gemini-3.1-flash-lite
     effort: low
   - name: standard
-    model: openai/gpt-6.1-terra
-    effort: medium
+    model: anthropic/claude-sonnet-5-5
+    effort: low
   - name: frontier
     model: anthropic/claude-sonnet-5-5
     effort: medium
@@ -92,7 +96,6 @@ subtasks:
 # are ASSUMPTIONS from provider documentation and are checked against the
 # cached-token counts each provider actually reports (see DESIGN.md).
 cache_ttl_seconds_override:
-  openai: 300
   google: 300
 
 # Whether changing only the thinking effort (same model) keeps the cache.
@@ -100,7 +103,6 @@ cache_ttl_seconds_override:
 # messages are rebuilt. Hypotheses to be confirmed from traces.
 effort_change_cache:
   anthropic: system_only
-  openai: full
   google: full
 
 # Prices: taken from Pi 1.8.0's model catalog (USD per million tokens).

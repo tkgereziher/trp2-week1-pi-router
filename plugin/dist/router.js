@@ -7448,8 +7448,8 @@ function validatePolicy(p) {
 function tierIndex(p, name) {
   return p.tiers.findIndex((t) => t.name === name);
 }
-function tierForModel(p, model) {
-  return p.tiers.find((t) => t.model === model);
+function pinnedTier(p) {
+  return { name: "pinned", model: p.pinned.model, effort: p.pinned.effort };
 }
 function globToRegExp(glob) {
   let re = "";
@@ -7517,8 +7517,17 @@ function decide(p, d) {
     };
   };
   if (!d.routingEnabled) {
-    const idx = Math.max(0, p.tiers.findIndex((t) => t.model === p.pinned.model));
-    return out(idx, "routing_off", "Routing is switched off, so the pinned model is used.");
+    const tier = pinnedTier(p);
+    return {
+      tier,
+      rule: "routing_off",
+      explanation: `Routing is switched off, so every call uses the pinned model (${tier.model}, ${tier.effort} effort).`,
+      floorTier: floor.tier,
+      engineTier: null,
+      candidateTier: tier.name,
+      switched: d.currentTier !== tier.name,
+      estimate: null
+    };
   }
   if (f.spentUsd >= p.cost_ceiling_per_task_usd) {
     return out(0, "cost_ceiling", `This task has spent $${f.spentUsd.toFixed(2)}, over the $${p.cost_ceiling_per_task_usd} ceiling, so the cheapest allowed tier is used.`);
@@ -7976,7 +7985,7 @@ function router(pi) {
   pi.on("turn_start", async (e, ctx) => {
     const t0 = performance.now();
     const curModel = modelKey(ctx.model);
-    currentTier ??= enabled ? policy.tiers.find((t) => t.name === policy.start_tier) : tierForModel(policy, curModel) ?? policy.tiers[0];
+    currentTier ??= enabled ? policy.tiers.find((t) => t.name === policy.start_tier) : pinnedTier(policy);
     const usage = ctx.getContextUsage();
     const prefix = usage?.tokens ?? lastPrefix;
     const features = signals.features(prefix, spentUsd);
@@ -8096,9 +8105,9 @@ function router(pi) {
       if (cmd === "off") {
         enabled = false;
         manualPin = null;
-        const pinned = { name: "pinned", model: policy.pinned.model, effort: policy.pinned.effort };
+        const pinned = pinnedTier(policy);
         await apply(ctx, pinned);
-        currentTier = tierForModel(policy, pinned.model) ?? pinned;
+        currentTier = pinned;
         trace.write("event", { event: "routing_off", pinned: policy.pinned });
         ctx.ui.notify(`Routing OFF. Every call now uses ${policy.pinned.model} (${policy.pinned.effort}).`, "info");
         return;
@@ -8145,7 +8154,7 @@ function router(pi) {
         recentLatencyMs: {},
         estimate: () => estimateSwitch("none", "none", prices(ctx, policy.pinned.model), prices(ctx, policy.pinned.model), { prefixTokens: 0, newInputTokens: 0, outputTokens: 0 }, cache, Date.now())
       });
-      const tier = enabled ? floor.tier : { name: "pinned", model: policy.pinned.model, effort: policy.pinned.effort };
+      const tier = enabled ? floor.tier : pinnedTier(policy);
       const prompt = renderSpec(spec);
       const id = trace.nextId("s");
       trace.write("decision", {

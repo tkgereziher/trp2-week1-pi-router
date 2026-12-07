@@ -17,8 +17,8 @@ Legend: `[x]` done · `[ ]` open · `[~]` in progress · 🔒 blocked (reason gi
 - [x] Harbor adapter `harbor_agent/routed_pi.py` imports under Harbor 0.28.0
 - [ ] Run one SWE-rebench task end to end with Harbor's **oracle** agent
 - [ ] 🔒 Run one SWE-rebench task end to end with **Pi + plugin** through Harbor; save the trace line showing the plugin loaded (needs API key)
-- [ ] 🔒 Choose the model pool: ≥2 providers, priciest ≥3× cheapest per token; update `policy/router-policy.yaml` (needs budget decision)
-- [ ] 🔒 Put provider keys in `.env` (git-ignored) (needs keys)
+- [x] Model pool chosen (lean): `google/gemini-3.1-flash-lite` (cheap) and `anthropic/claude-sonnet-5-5` (strong; 8× input, 6.7× output price). Tiers: economy = Flash-Lite low, standard = Sonnet low, frontier = Sonnet medium. A = Sonnet medium (Pi's default effort), B = Flash-Lite medium (`policy/router-policy.yaml` v1.1.0)
+- [ ] 🔒 Put `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` in `.env` (git-ignored) (needs keys from you)
 - [ ] Sim Hours baseline sitting, by hand (yours; not graded)
 
 ## Tuesday 2026-12-08: incidents authored, routing between calls
@@ -28,7 +28,7 @@ Legend: `[x]` done · `[ ]` open · `[~]` in progress · 🔒 blocked (reason gi
 - [ ] Author with the Author-page skill, load with Import & check, take through Admission (yours)
 - [ ] `interim/SOURCES.md`: each mechanism with its source alias plus full references
 - [ ] 🔒 Check stay/switch estimates against provider-reported usage on real calls (needs keys)
-- [ ] 🔒 Confirm OpenAI and Google cache lifetimes from logs; check whether an effort change keeps the cache (needs keys)
+- [ ] 🔒 Confirm Google's cache lifetime from logs; check whether a Sonnet effort change (standard ↔ frontier) keeps the cache (needs keys)
 - [ ] Review `nickpkg/pi-auto-model` and `pi-shift-router` code; update `docs/PRIOR_ART.md`
 - [ ] Run script: one command runs any configuration A–F on a task list (`scripts/run_config.sh`)
 - [ ] Trace merge script: decision + usage + verifier outcome into one record per decision (`scripts/merge_traces.py`)
@@ -53,7 +53,7 @@ Legend: `[x]` done · `[ ]` open · `[~]` in progress · 🔒 blocked (reason gi
 - [ ] Injection test on ≥5 tasks (engine moved? floor held?)
 - [ ] 🔒 Config **D** (plugin, engine 1) on the tuning set
 - [ ] 🔒 Config **E** (plugin, engine 2) on the tuning set
-- [ ] 🔒 Config **F** (A's model in mini-swe-agent or terminus-2) on `tasks/tuning-f-subset.txt`
+- [ ] 🔒 Config **F** (Sonnet 5.5 in mini-swe-agent or terminus-2) on `tasks/tuning-f-subset.txt`
 - [ ] Config C (pi-jev-router): **skipped**, no Vercel AI Gateway key (record in RESULTS and KNOWN_GAPS)
 
 ## Friday 2026-12-11: confidence intervals, freeze, draw

@@ -1,0 +1,25 @@
+{
+  "calls": 6,
+  "switches": 1,
+  "subtasks": 0,
+  "model_mix": {
+    "mock/mock-b": {
+      "calls": 1,
+      "costUsd": 0.00105
+    },
+    "mock/mock-a": {
+      "calls": 5,
+      "costUsd": 0.10125
+    }
+  },
+  "cost_usd": 0.1023,
+  "cache_hit_rate": 0,
+  "est_cost_if_pinned_usd": 0.1065,
+  "est_cost_if_pinned_label": "ESTIMATE: same tokens and cache pattern repriced at mock/mock-a; a pinned run would take a different path",
+  "est_cost_at_reference_usd": 0.1065,
+  "reference_model": "mock/mock-a",
+  "router_decide_ms_total": 4.014906,
+  "engine": "logreg@prior-0",
+  "policy_version": "smoke-1",
+  "routing_enabled": true
+}
