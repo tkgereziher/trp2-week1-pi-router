@@ -6,7 +6,7 @@ cache before it happens, and every decision is written to a JSONL trace.
 
 > **Status (Monday 2026-12-07):** the plugin builds, passes its unit tests and has run end to end inside Pi
 > 1.8.0 against an offline mock provider. **No real-provider or SWE-rebench runs yet**, so this repository
-> has no results. See "What exists" below.
+> has no results.
 
 ## Pinned platform
 
@@ -14,7 +14,7 @@ cache before it happens, and every decision is written to a JSONL trace.
 |---|---|---|
 | Pi | `@earendil-works/pi-coding-agent@1.8.0` | Needs Node ≥ 22.19. Runs only in containers. |
 | Harbor | `harbor==0.28.0` | Stock `Pi` adapter, `harbor/agents/installed/pi.py` |
-| Agent adapter | `harbor.routed_pi:RoutedPi` | Subclass of Harbor's `Pi`; installs the plugin through Pi's extension auto-discovery |
+| Agent adapter | `harbor_agent.routed_pi:RoutedPi` | Subclass of Harbor's `Pi`; installs the plugin through Pi's extension auto-discovery |
 
 ## Layout
 
@@ -28,7 +28,7 @@ cache before it happens, and every decision is written to a JSONL trace.
 | `plugin/src/signals.ts` | Failed commands, failing tests, repeated edits, turns without progress |
 | `plugin/src/subtask.ts` | Level-2 routing: the `delegate` tool runs a fresh Pi on a written spec |
 | `plugin/src/index.ts` | Pi wiring: `turn_start` decision, `/route`, receipt, traces |
-| `harbor/routed_pi.py` | Harbor agent used for every configuration (routing on or pinned) |
+| `harbor_agent/routed_pi.py` | Harbor agent used for every configuration (routing on or pinned) |
 | `docs/experiments/midrun/` | Monday finding: a mid-run model change takes effect at the next call |
 | `docs/experiments/smoke/` | Offline end-to-end smoke test of the plugin in Pi 1.8.0 |
 | `docs/PRIOR_ART.md` | Pi routers found on Monday (not yet reviewed) |
