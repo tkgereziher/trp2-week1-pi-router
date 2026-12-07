@@ -1,0 +1,42 @@
+Traceback (most recent call last):
+  File "D:\tk\tenx\week1\.venv\Lib\site-packages\harbor\trial\trial.py", line 614, in run
+    await self._prepare()
+  File "D:\tk\tenx\week1\.venv\Lib\site-packages\harbor\trial\trial.py", line 664, in _prepare
+    await self._setup_agent()
+  File "D:\tk\tenx\week1\.venv\Lib\site-packages\harbor\trial\trial.py", line 1931, in _setup_agent
+    await asyncio.wait_for(
+    ...<2 lines>...
+    )
+  File "C:\Python314\Lib\asyncio\tasks.py", line 486, in wait_for
+    return await fut
+           ^^^^^^^^^
+  File "D:\tk\tenx\week1\.venv\Lib\site-packages\harbor\agents\installed\base.py", line 1196, in setup
+    await self.install(environment)
+  File "D:\tk\tenx\week1\.venv\Lib\site-packages\harbor\agents\installed\pi.py", line 273, in install
+    await self.exec_as_agent(
+    ...<8 lines>...
+    )
+  File "D:\tk\tenx\week1\.venv\Lib\site-packages\harbor\agents\installed\base.py", line 1126, in exec_as_agent
+    return await self._exec(
+           ^^^^^^^^^^^^^^^^^
+        environment, command, env=env, cwd=cwd, timeout_sec=timeout_sec
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\tk\tenx\week1\.venv\Lib\site-packages\harbor\agents\installed\base.py", line 1093, in _exec
+    raise self._classify_exec_error(command, result)
+harbor.agents.installed.base.NonZeroAgentExitCodeError: Command failed (exit 1): set -euo pipefail; curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.2/install.sh | env -u NODE_VERSION bash && export NVM_DIR="$HOME/.nvm" && \. "$NVM_DIR/nvm.sh" || true && command -v nvm &>/dev/null || { echo 'Error: NVM failed to load' >&2; exit 1; } && nvm install 22 && nvm alias default 22 && npm -v && npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.8.0 && pi --version
+stdout:   % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0 69 16631   69 11463    0     0   5347      0  0:00:03  0:00:02  0:00:01  5349100 16631  100 16631    0     0   5473      0  0:00:03  0:00:03 --:--:--  5476100 16631  100 16631    0     0   5473      0  0:00:03  0:00:03 --:--:--  5474
+=> Downloading nvm from git to '/root/.nvm'
+=> Cloning into '/root/.nvm'...
+error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly: CANCEL (err 8)
+error: 24113 bytes of body are still expected
+fetch-pack: unexpected disconnect while reading sideband packet
+fatal: early EOF
+fatal: fetch-pack: invalid index-pack output
+Failed to clone nvm repo. Please report this!
+Error: NVM failed to load
+
+stderr: None

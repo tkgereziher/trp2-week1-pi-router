@@ -15,10 +15,12 @@ Legend: `[x]` done · `[ ]` open · `[~]` in progress · 🔒 blocked (reason gi
 - [x] Plugin skeleton: policy file, engine 1 (rules), engine 2 (logreg), cost model, signals, traces, `/route`, receipt, sub-task tool
 - [x] Unit tests (10 passing) and offline end-to-end smoke test (`docs/experiments/smoke/`)
 - [x] Harbor adapter `harbor_agent/routed_pi.py` imports under Harbor 0.28.0
-- [ ] Run one SWE-rebench task end to end with Harbor's **oracle** agent
-- [ ] 🔒 Run one SWE-rebench task end to end with **Pi + plugin** through Harbor; save the trace line showing the plugin loaded (needs API key)
+- [x] Run one SWE-rebench task end to end with Harbor's **oracle** agent: reward 1.0 (`runs/monday-oracle-retry/`). The first attempt failed building the environment on a slow GitHub download (`runs/monday-oracle/`)
+- [~] Run one SWE-rebench task end to end with **Pi + plugin** through Harbor. **Plugin loaded in a Harbor run: done** (`plugin_loaded` record in `runs/monday-pi-flashlite-2/*/agent/router/router-trace.jsonl`). Task not yet attempted: Gemini Flash-Lite returned HTTP 503 "high demand" on every call in 2 runs ($0 spent). Retry later, or one paid Sonnet run
 - [x] Model pool chosen (lean): `google/gemini-3.1-flash-lite` (cheap) and `anthropic/claude-sonnet-5-5` (strong; 8× input, 6.7× output price). Tiers: economy = Flash-Lite low, standard = Sonnet low, frontier = Sonnet medium. A = Sonnet medium (Pi's default effort), B = Flash-Lite medium (`policy/router-policy.yaml` v1.1.0)
-- [ ] 🔒 Put `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` in `.env` (git-ignored) (needs keys from you)
+- [x] `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` in `.env` (git-ignored)
+- [x] Harbor adapter fixes found on the first real runs: router options schema, `gemini`→`google` provider name, B keeps its launch model, Node installed from a checksum-verified local tarball instead of nvm/GitHub (`harbor_agent/routed_pi.py`, `scripts/fetch_node.sh`)
+- [ ] Results script must count "every call failed with a provider error" trials as infrastructure failures to re-run, not task failures (seen in `runs/monday-pi-flashlite-2`, `-3`)
 - [ ] Sim Hours baseline sitting, by hand (yours; not graded)
 
 ## Tuesday 2026-12-08: incidents authored, routing between calls

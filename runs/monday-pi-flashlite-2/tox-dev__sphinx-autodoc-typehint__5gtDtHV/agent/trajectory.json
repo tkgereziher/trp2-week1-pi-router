@@ -1,0 +1,144 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "session_id": "01a250c7-eec2-7547-b3a8-bddaffa0b2d5",
+  "agent": {
+    "name": "pi",
+    "version": "1.8.0",
+    "model_name": "google/gemini-3.1-flash-lite"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-12-07T13:53:32.209Z",
+      "source": "user",
+      "message": "autodoc-typehints fails on SQLAlchemy models\nWhen trying to document a project that's using SQLAlchemy, I get the following error message:\n\n```\nWARNING: error while formatting signature for module.DatabaseModel.created_at: Handler <function process_signature at 0x7f3faac891c0> for event 'autodoc-process-signature' threw an exception (exception: wrapper loop when unwrapping sqlalchemy.orm.mapped_column)\nWARNING: error while formatting signature for module.DatabaseModel.updated_at: Handler <function process_signature at 0x7f3faac891c0> for event 'autodoc-process-signature' threw an exception (exception: wrapper loop when unwrapping sqlalchemy.orm.mapped_column)\n\nExtension error (sphinx_autodoc_typehints):\nHandler <function process_signature at 0x7fdf8b48d1c0> for event 'autodoc-process-signature' threw an exception (exception: wrapper loop when unwrapping sqlalchemy.orm.mapped_column)\n```\n\nI fear SQLalchemy is generally troublesome when it comes to autodoc, which is why it's added to `autodoc_mock_imports` in my `conf.py`. Would it be possible to do something similar with sphinx-autodoc-typehints?\n\nA reproducible example:\n\n```python\nfrom datetime import datetime\n\nfrom sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column\nfrom sqlalchemy.sql import func\n\n\nclass DatabaseModel(DeclarativeBase):  # pylint: disable=too-few-public-methods\n    \"\"\"The declarative base for the ORM. Adds ``created_at`` and ``updated_at`` timestamp columns.\"\"\"\n\n    created_at: Mapped[datetime] = mapped_column(server_default=func.now())\n    \"\"\"A ``datetime`` object, that is set on creation.\"\"\"\n\n    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), server_onupdate=func.now())\n    \"\"\"A ``datetime`` object, that is updated on changes.\"\"\"\n```",
+      "extra": {
+        "pi_event_id": "e4dd7269",
+        "pi_parent_id": "490af31f"
+      }
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-12-07T13:53:33.729Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.1-flash-lite",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "8ae05d6d",
+        "pi_parent_id": "e4dd7269",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-12-07T13:53:39.279Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.1-flash-lite",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "f335e2d1",
+        "pi_parent_id": "9ff0a6e4",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-12-07T13:53:47.582Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.1-flash-lite",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "fa0c89d5",
+        "pi_parent_id": "63b817be",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    },
+    {
+      "step_id": 5,
+      "timestamp": "2026-12-07T13:53:59.009Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.1-flash-lite",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "cc3df015",
+        "pi_parent_id": "a529279e",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    }
+  ],
+  "final_metrics": {
+    "total_prompt_tokens": 0,
+    "total_completion_tokens": 0,
+    "total_cached_tokens": 0,
+    "total_steps": 5,
+    "extra": {
+      "cache_write_tokens": 0,
+      "reasoning_tokens": 0,
+      "pi_total_tokens": 0
+    }
+  }
+}

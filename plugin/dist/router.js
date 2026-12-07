@@ -7869,6 +7869,7 @@ function router(pi) {
   let trace;
   let enabled = process.env.PI_ROUTER_OFF !== "1";
   let manualPin = null;
+  let launchPin = null;
   let taskText = "";
   let currentTier = null;
   let pendingDecision = null;
@@ -7926,7 +7927,9 @@ function router(pi) {
     const mix = {};
     let inTok = 0, cached = 0, pinnedEst = 0, refEst = 0;
     const pRefModel = prices(ctx, policy.reference_model);
+    const failed = calls.filter((c) => c.failed).length;
     for (const c of calls) {
+      if (c.failed) continue;
       mix[c.model] ??= { calls: 0, costUsd: 0 };
       mix[c.model].calls++;
       mix[c.model].costUsd += c.costUsd;
@@ -7936,7 +7939,8 @@ function router(pi) {
       refEst += actualCostUsd(pRefModel, c);
     }
     return {
-      calls: calls.length,
+      calls: calls.length - failed,
+      failed_calls: failed,
       switches,
       subtasks: subtasksRun,
       model_mix: mix,
@@ -7956,7 +7960,7 @@ function router(pi) {
     const mix = Object.entries(r.model_mix).map(([m, v]) => `${m}: ${v.calls} calls, $${v.costUsd.toFixed(4)}`).join("; ");
     return [
       `Router receipt (${r.engine}, policy ${r.policy_version}${r.routing_enabled ? "" : ", routing OFF"})`,
-      `  ${r.calls} model calls, ${r.switches} switches, ${r.subtasks} sub-tasks`,
+      `  ${r.calls} model calls${r.failed_calls ? ` (+${r.failed_calls} failed with a provider error, no work done)` : ""}, ${r.switches} switches, ${r.subtasks} sub-tasks`,
       `  model mix: ${mix || "none"}`,
       `  cost: $${r.cost_usd.toFixed(4)}   cache hit rate: ${(r.cache_hit_rate * 100).toFixed(1)}%`,
       `  pinned to ${policy.pinned.model}: ~$${r.est_cost_if_pinned_usd.toFixed(4)} (estimate)`,
@@ -7967,6 +7971,7 @@ function router(pi) {
     policy = loadPolicy(findPolicy(ctx.cwd));
     engine = pickEngine();
     if (!policy.routing_enabled) enabled = false;
+    if (process.env.PI_ROUTER_OFF === "1") launchPin = { name: "launch-pinned", model: modelKey(ctx.model), effort: pi.getThinkingLevel() };
     const runId = process.env.PI_ROUTER_RUN_ID ?? `run-${Date.now()}`;
     trace = new TraceWriter(process.env.PI_ROUTER_TRACE_DIR ?? join2(ctx.cwd, ".pi", "router-traces"), runId, process.env.PI_ROUTER_TASK_ID ?? "interactive");
     trace.write("event", {
@@ -7976,6 +7981,7 @@ function router(pi) {
       policy_version: policy.version,
       routing_enabled: enabled,
       start_model: modelKey(ctx.model),
+      start_effort: pi.getThinkingLevel(),
       pi_version: process.env.PI_VERSION ?? null
     });
   });
@@ -7985,7 +7991,7 @@ function router(pi) {
   pi.on("turn_start", async (e, ctx) => {
     const t0 = performance.now();
     const curModel = modelKey(ctx.model);
-    currentTier ??= enabled ? policy.tiers.find((t) => t.name === policy.start_tier) : pinnedTier(policy);
+    currentTier ??= enabled ? policy.tiers.find((t) => t.name === policy.start_tier) : launchPin ?? pinnedTier(policy);
     const usage = ctx.getContextUsage();
     const prefix = usage?.tokens ?? lastPrefix;
     const features = signals.features(prefix, spentUsd);
@@ -8000,7 +8006,9 @@ function router(pi) {
     const now = Date.now();
     const est = (to) => estimateSwitch(curModel, to.model, prices(ctx, curModel), prices(ctx, to.model), shape, cache, now);
     let d;
-    if (manualPin) {
+    if (!enabled && launchPin) {
+      d = { tier: launchPin, rule: "routing_off:launch_model", explanation: `Routing is off for this run; Pi stays on the model it was started with (${launchPin.model}, ${launchPin.effort} effort).`, floorTier: "-", engineTier: null, candidateTier: launchPin.name, switched: false, estimate: null };
+    } else if (manualPin) {
       d = { tier: currentTier, rule: "manual_pin", explanation: `An engineer picked ${manualPin} by hand; routing is paused until /route on.`, floorTier: "-", engineTier: null, candidateTier: currentTier.name, switched: false, estimate: null };
     } else {
       d = decide(policy, { currentTier: currentTier.name, features, touchedPaths: signals.touched, advice, routingEnabled: enabled, recentLatencyMs: latencyByTier, estimate: est });
@@ -8049,8 +8057,8 @@ function router(pi) {
     const cost = u.cost?.total ?? actualCostUsd(p, u);
     const latency = pendingDecision ? Date.now() - pendingDecision.startedAt : 0;
     spentUsd += cost;
-    calls.push({ model: served, tier: currentTier?.name ?? "?", latencyMs: latency, input: u.input ?? 0, output: u.output ?? 0, cacheRead: u.cacheRead ?? 0, cacheWrite: u.cacheWrite ?? 0, costUsd: cost });
-    cache.lastCallAt[served] = Date.now();
+    calls.push({ model: served, tier: currentTier?.name ?? "?", latencyMs: latency, input: u.input ?? 0, output: u.output ?? 0, cacheRead: u.cacheRead ?? 0, cacheWrite: u.cacheWrite ?? 0, costUsd: cost, failed: m.stopReason === "error" });
+    if (m.stopReason !== "error") cache.lastCallAt[served] = Date.now();
     lastPrefix = (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
     trace.write("usage", {
       decision_id: pendingDecision?.id ?? null,
@@ -8059,7 +8067,8 @@ function router(pi) {
       served_matches_decision: pendingDecision ? pendingDecision.decidedModel === served : null,
       usage: { input: u.input, output: u.output, cache_read: u.cacheRead, cache_write: u.cacheWrite, reasoning: u.reasoning, cost_usd: round(cost) },
       latency_ms: latency,
-      stop_reason: m.stopReason
+      stop_reason: m.stopReason,
+      provider_error: m.stopReason === "error" ? String(m.errorMessage ?? "").slice(0, 300) : void 0
     });
   });
   pi.on("tool_execution_start", async (e) => signals.onToolStart(e.toolCallId, e.toolName, e.args));
@@ -8105,6 +8114,7 @@ function router(pi) {
       if (cmd === "off") {
         enabled = false;
         manualPin = null;
+        launchPin = null;
         const pinned = pinnedTier(policy);
         await apply(ctx, pinned);
         currentTier = pinned;

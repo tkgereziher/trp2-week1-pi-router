@@ -65,6 +65,8 @@ interface CallRecord {
   cacheRead: number;
   cacheWrite: number;
   costUsd: number;
+  /** provider returned an error (stopReason "error"): no work was done */
+  failed?: boolean;
 }
 
 export default function router(pi: ExtensionAPI) {
@@ -73,6 +75,8 @@ export default function router(pi: ExtensionAPI) {
   let trace: TraceWriter;
   let enabled = process.env.PI_ROUTER_OFF !== "1";
   let manualPin: string | null = null;
+  // Started with routing off (Harbor configs A and B): keep exactly the model and effort Pi was launched with.
+  let launchPin: Tier | null = null;
   let taskText = "";
   let currentTier: Tier | null = null;
   let pendingDecision: { id: string; estimate: unknown; decidedModel: string; startedAt: number } | null = null;
@@ -134,7 +138,9 @@ export default function router(pi: ExtensionAPI) {
     const mix: Record<string, { calls: number; costUsd: number }> = {};
     let inTok = 0, cached = 0, pinnedEst = 0, refEst = 0;
     const pRefModel = prices(ctx, policy.reference_model);
+    const failed = calls.filter((c) => c.failed).length;
     for (const c of calls) {
+      if (c.failed) continue;
       mix[c.model] ??= { calls: 0, costUsd: 0 };
       mix[c.model].calls++;
       mix[c.model].costUsd += c.costUsd;
@@ -144,7 +150,8 @@ export default function router(pi: ExtensionAPI) {
       refEst += actualCostUsd(pRefModel, c);
     }
     return {
-      calls: calls.length,
+      calls: calls.length - failed,
+      failed_calls: failed,
       switches,
       subtasks: subtasksRun,
       model_mix: mix,
@@ -165,7 +172,7 @@ export default function router(pi: ExtensionAPI) {
     const mix = Object.entries(r.model_mix).map(([m, v]) => `${m}: ${v.calls} calls, $${v.costUsd.toFixed(4)}`).join("; ");
     return [
       `Router receipt (${r.engine}, policy ${r.policy_version}${r.routing_enabled ? "" : ", routing OFF"})`,
-      `  ${r.calls} model calls, ${r.switches} switches, ${r.subtasks} sub-tasks`,
+      `  ${r.calls} model calls${r.failed_calls ? ` (+${r.failed_calls} failed with a provider error, no work done)` : ""}, ${r.switches} switches, ${r.subtasks} sub-tasks`,
       `  model mix: ${mix || "none"}`,
       `  cost: $${r.cost_usd.toFixed(4)}   cache hit rate: ${(r.cache_hit_rate * 100).toFixed(1)}%`,
       `  pinned to ${policy.pinned.model}: ~$${r.est_cost_if_pinned_usd.toFixed(4)} (estimate)`,
@@ -178,6 +185,7 @@ export default function router(pi: ExtensionAPI) {
     policy = loadPolicy(findPolicy(ctx.cwd));
     engine = pickEngine();
     if (!policy.routing_enabled) enabled = false;
+    if (process.env.PI_ROUTER_OFF === "1") launchPin = { name: "launch-pinned", model: modelKey(ctx.model), effort: pi.getThinkingLevel() as Effort };
     const runId = process.env.PI_ROUTER_RUN_ID ?? `run-${Date.now()}`;
     trace = new TraceWriter(process.env.PI_ROUTER_TRACE_DIR ?? join(ctx.cwd, ".pi", "router-traces"), runId, process.env.PI_ROUTER_TASK_ID ?? "interactive");
     trace.write("event", {
@@ -187,6 +195,7 @@ export default function router(pi: ExtensionAPI) {
       policy_version: policy.version,
       routing_enabled: enabled,
       start_model: modelKey(ctx.model),
+      start_effort: pi.getThinkingLevel(),
       pi_version: process.env.PI_VERSION ?? null,
     });
   });
@@ -198,7 +207,7 @@ export default function router(pi: ExtensionAPI) {
   pi.on("turn_start", async (e, ctx) => {
     const t0 = performance.now();
     const curModel = modelKey(ctx.model);
-    currentTier ??= enabled ? policy.tiers.find((t) => t.name === policy.start_tier)! : pinnedTier(policy);
+    currentTier ??= enabled ? policy.tiers.find((t) => t.name === policy.start_tier)! : (launchPin ?? pinnedTier(policy));
     const usage = ctx.getContextUsage();
     const prefix = usage?.tokens ?? lastPrefix;
     const features = signals.features(prefix, spentUsd);
@@ -214,7 +223,9 @@ export default function router(pi: ExtensionAPI) {
     const est = (to: Tier) => estimateSwitch(curModel, to.model, prices(ctx, curModel), prices(ctx, to.model), shape, cache, now);
 
     let d;
-    if (manualPin) {
+    if (!enabled && launchPin) {
+      d = { tier: launchPin, rule: "routing_off:launch_model", explanation: `Routing is off for this run; Pi stays on the model it was started with (${launchPin.model}, ${launchPin.effort} effort).`, floorTier: "-", engineTier: null, candidateTier: launchPin.name, switched: false, estimate: null };
+    } else if (manualPin) {
       d = { tier: currentTier, rule: "manual_pin", explanation: `An engineer picked ${manualPin} by hand; routing is paused until /route on.`, floorTier: "-", engineTier: null, candidateTier: currentTier.name, switched: false, estimate: null };
     } else {
       d = decide(policy, { currentTier: currentTier.name, features, touchedPaths: signals.touched, advice, routingEnabled: enabled, recentLatencyMs: latencyByTier, estimate: est });
@@ -267,8 +278,8 @@ export default function router(pi: ExtensionAPI) {
     const cost = u.cost?.total ?? actualCostUsd(p, u);
     const latency = pendingDecision ? Date.now() - pendingDecision.startedAt : 0;
     spentUsd += cost;
-    calls.push({ model: served, tier: currentTier?.name ?? "?", latencyMs: latency, input: u.input ?? 0, output: u.output ?? 0, cacheRead: u.cacheRead ?? 0, cacheWrite: u.cacheWrite ?? 0, costUsd: cost });
-    cache.lastCallAt[served] = Date.now();
+    calls.push({ model: served, tier: currentTier?.name ?? "?", latencyMs: latency, input: u.input ?? 0, output: u.output ?? 0, cacheRead: u.cacheRead ?? 0, cacheWrite: u.cacheWrite ?? 0, costUsd: cost, failed: m.stopReason === "error" });
+    if (m.stopReason !== "error") cache.lastCallAt[served] = Date.now();
     lastPrefix = (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
     trace.write("usage", {
       decision_id: pendingDecision?.id ?? null,
@@ -278,6 +289,7 @@ export default function router(pi: ExtensionAPI) {
       usage: { input: u.input, output: u.output, cache_read: u.cacheRead, cache_write: u.cacheWrite, reasoning: u.reasoning, cost_usd: round(cost) },
       latency_ms: latency,
       stop_reason: m.stopReason,
+      provider_error: m.stopReason === "error" ? String(m.errorMessage ?? "").slice(0, 300) : undefined,
     });
   });
 
@@ -330,6 +342,7 @@ export default function router(pi: ExtensionAPI) {
       if (cmd === "off") {
         enabled = false;
         manualPin = null;
+        launchPin = null;
         const pinned = pinnedTier(policy);
         await apply(ctx, pinned);
         currentTier = pinned;

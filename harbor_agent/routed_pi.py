@@ -4,7 +4,7 @@ Used for configurations D and E (and A/B with routing off, so every configuratio
 runs the same adapter and emits the same receipts/traces).
 
     harbor run ... --agent-import-path harbor_agent.routed_pi:RoutedPi \
-        --ak router_engine=rules --ak router_mode=route
+        --ak version=1.8.0 --ak router_engine=rules --ak router_mode=route
 
 router_mode:
     route   - plugin loaded, routing on (D/E)
@@ -22,9 +22,11 @@ from __future__ import annotations
 import json
 import shlex
 from pathlib import Path
-from typing import Any
+from typing import Literal
 
-from harbor.agents.installed.pi import Pi
+from pydantic import Field
+
+from harbor.agents.installed.pi import Pi, PiOptions
 
 REPO = Path(__file__).resolve().parent.parent
 PLUGIN_JS = REPO / "plugin" / "dist" / "router.js"
@@ -32,25 +34,63 @@ POLICY = REPO / "policy" / "router-policy.yaml"
 WEIGHTS = REPO / "plugin" / "logreg-weights.json"
 EXT_NAME = "copperline-router"
 STAGING = "/tmp/copperline-router-staging"
+NODE_TARBALL = REPO / "cache" / "node-v22.21.0-linux-x64.tar.gz"  # sha256 checked by scripts/fetch_node.sh
+
+
+class RoutedPiOptions(PiOptions):
+    """Pi's options plus the router's. No CLI/env annotation: they never reach Pi's argv."""
+
+    router_engine: Literal["rules", "logreg"] = Field(default="rules", description="Decision engine.")
+    router_mode: Literal["route", "pinned"] = Field(
+        default="route", description="route = routing on (D/E); pinned = plugin loaded, routing off (A/B)."
+    )
+    router_run_id: str | None = Field(default=None, description="Trace run id; defaults to the trial name.")
 
 
 class RoutedPi(Pi):
-    def __init__(
-        self,
-        *args: Any,
-        router_engine: str = "rules",
-        router_mode: str = "route",
-        router_run_id: str | None = None,
-        **kwargs: Any,
-    ) -> None:
-        if router_engine not in {"rules", "logreg"}:
-            raise ValueError(f"router_engine must be rules|logreg, got {router_engine}")
-        if router_mode not in {"route", "pinned"}:
-            raise ValueError(f"router_mode must be route|pinned, got {router_mode}")
-        super().__init__(*args, **kwargs)
-        self._router_engine = router_engine
-        self._router_mode = router_mode
-        self._router_run_id = router_run_id
+    options_model = RoutedPiOptions
+    options: RoutedPiOptions
+
+    # Harbor resolves providers with LiteLLM names; Pi 1.8.0 names some differently.
+    # Without this, `-m gemini/...` launches `pi --provider gemini`, which Pi does not know
+    # (its Google provider is `google`, keyed by GEMINI_API_KEY).
+    _PI_PROVIDER_NAMES = {"gemini": "google"}
+
+    @classmethod
+    def resolve_model_connection_config(cls, model_name, resolve_env, **options):  # type: ignore[override]
+        from dataclasses import replace
+
+        access = super().resolve_model_connection_config(model_name, resolve_env, **options)
+        if access.provider in cls._PI_PROVIDER_NAMES:
+            access = replace(access, provider=cls._PI_PROVIDER_NAMES[access.provider])
+        return access
+
+    async def install(self, environment) -> None:  # type: ignore[override]
+        """Install Node without GitHub, then Pi from npm.
+
+        The stock adapter runs nvm's installer, which `git clone`s nvm from GitHub in every
+        trial. On this project's network that clone failed (runs/monday-pi-flashlite). Instead
+        we upload a Node tarball downloaded once and checksum-verified on the host, and write a
+        one-line ~/.nvm/nvm.sh because Harbor's run command sources that file before `pi`.
+        """
+        if not NODE_TARBALL.exists():
+            raise RuntimeError(f"{NODE_TARBALL} missing: run scripts/fetch_node.sh first")
+        version = self._version or "1.8.0"
+        await environment.exec(command="mkdir -p /tmp/node-dl && chmod 777 /tmp/node-dl", user="root")
+        await environment.upload_file(NODE_TARBALL, f"/tmp/node-dl/{NODE_TARBALL.name}")
+        await environment.exec(command="chmod -R a+rX /tmp/node-dl", user="root")
+        await self.exec_as_agent(
+            environment,
+            command=(
+                "set -eu; "
+                'NODE_HOME="$HOME/.local/node"; mkdir -p "$NODE_HOME" "$HOME/.nvm"; '
+                f'tar -xzf /tmp/node-dl/{NODE_TARBALL.name} -C "$NODE_HOME" --strip-components=1; '
+                'printf "%s\\n" "export PATH=\\"$NODE_HOME/bin:\\$PATH\\"" > "$HOME/.nvm/nvm.sh"; '
+                '. "$HOME/.nvm/nvm.sh"; node --version; npm -v; '
+                f"npm install -g --ignore-scripts @earendil-works/pi-coding-agent@{shlex.quote(version)}; "
+                "pi --version"
+            ),
+        )
 
     async def configure(self, environment) -> None:  # type: ignore[override]
         await super().configure(environment)
@@ -59,10 +99,10 @@ class RoutedPi(Pi):
         trial = self.logs_dir.parent.name
         task_id = trial.split("__")[0]
         runtime = {
-            "PI_ROUTER_ENGINE": self._router_engine,
-            "PI_ROUTER_OFF": "1" if self._router_mode == "pinned" else "0",
+            "PI_ROUTER_ENGINE": self.options.router_engine,
+            "PI_ROUTER_OFF": "1" if self.options.router_mode == "pinned" else "0",
             "PI_ROUTER_TRACE_DIR": str(self.environment_logs_dir / "router"),
-            "PI_ROUTER_RUN_ID": self._router_run_id or trial,
+            "PI_ROUTER_RUN_ID": self.options.router_run_id or trial,
             "PI_ROUTER_TASK_ID": task_id,
             "PI_VERSION": self._version or "unknown",
         }

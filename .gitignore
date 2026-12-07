@@ -6,3 +6,4 @@ plugin/node_modules/
 jobs/
 docs/experiments/smoke/.last
 __pycache__/
+cache/

@@ -1,0 +1,6 @@
+Router receipt (rules@1.0.0, policy 1.1.0, routing OFF)
+  0 model calls (+4 failed with a provider error, no work done), 0 switches, 0 sub-tasks
+  model mix: none
+  cost: $0.0000   cache hit rate: 0.0%
+  pinned to anthropic/claude-sonnet-5-5: ~$0.0000 (estimate)
+  router decision time: 3.8 ms total
