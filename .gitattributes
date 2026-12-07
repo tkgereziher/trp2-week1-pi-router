@@ -1,0 +1,9 @@
+# Generated files: collapsed in GitHub diffs and excluded from language stats.
+plugin/dist/** linguist-generated=true
+plugin/package-lock.json linguist-generated=true
+# Run logs and traces kept as evidence, not source.
+docs/experiments/**/out*/** linguist-generated=true
+
+# Scripts run inside Linux containers: always LF.
+*.sh text eol=lf
+*.py text eol=lf
