@@ -1,0 +1,202 @@
+[
+ {
+  "task": "scikit-learn__scikit-learn-33168",
+  "repo": "scikit-learn/scikit-learn",
+  "created": "2026-02-01",
+  "files": 2,
+  "lines": 13,
+  "fail_to_pass": 1,
+  "interface": false,
+  "stratum": "small"
+ },
+ {
+  "task": "pgmpy__pgmpy-3137",
+  "repo": "pgmpy/pgmpy",
+  "created": "2026-03-22",
+  "files": 1,
+  "lines": 17,
+  "fail_to_pass": 1,
+  "interface": false,
+  "stratum": "medium"
+ },
+ {
+  "task": "copier-org__copier-2646",
+  "repo": "copier-org/copier",
+  "created": "2026-04-30",
+  "files": 2,
+  "lines": 61,
+  "fail_to_pass": 1,
+  "interface": false,
+  "stratum": "large"
+ },
+ {
+  "task": "keras-team__keras-22138",
+  "repo": "keras-team/keras",
+  "created": "2026-02-09",
+  "files": 1,
+  "lines": 10,
+  "fail_to_pass": 2,
+  "interface": false,
+  "stratum": "small"
+ },
+ {
+  "task": "pandas-dev__pandas-64092",
+  "repo": "pandas-dev/pandas",
+  "created": "2026-02-09",
+  "files": 2,
+  "lines": 29,
+  "fail_to_pass": 1,
+  "interface": false,
+  "stratum": "medium"
+ },
+ {
+  "task": "jmcgeheeiv__pyfakefs-1286",
+  "repo": "jmcgeheeiv/pyfakefs",
+  "created": "2026-02-22",
+  "files": 8,
+  "lines": 171,
+  "fail_to_pass": 28,
+  "interface": false,
+  "stratum": "large"
+ },
+ {
+  "task": "tox-dev__sphinx-autodoc-typehints-607",
+  "repo": "tox-dev/sphinx-autodoc-typehints",
+  "created": "2026-02-17",
+  "files": 1,
+  "lines": 12,
+  "fail_to_pass": 2,
+  "interface": false,
+  "stratum": "small"
+ },
+ {
+  "task": "allenneuraldynamics__aind-data-schema-1677",
+  "repo": "AllenNeuralDynamics/aind-data-schema",
+  "created": "2026-01-05",
+  "files": 1,
+  "lines": 19,
+  "fail_to_pass": 1,
+  "interface": false,
+  "stratum": "medium"
+ },
+ {
+  "task": "tox-dev__tox-3666",
+  "repo": "tox-dev/tox",
+  "created": "2026-01-08",
+  "files": 2,
+  "lines": 54,
+  "fail_to_pass": 4,
+  "interface": false,
+  "stratum": "large"
+ },
+ {
+  "task": "sqlfluff__sqlfluff-7615",
+  "repo": "sqlfluff/sqlfluff",
+  "created": "2026-03-15",
+  "files": 2,
+  "lines": 12,
+  "fail_to_pass": 1,
+  "interface": false,
+  "stratum": "small"
+ },
+ {
+  "task": "hkuds__openharness-217",
+  "repo": "HKUDS/OpenHarness",
+  "created": "2026-04-30",
+  "files": 1,
+  "lines": 23,
+  "fail_to_pass": 6,
+  "interface": false,
+  "stratum": "medium"
+ },
+ {
+  "task": "pyjanitor-devs__pyjanitor-1593",
+  "repo": "pyjanitor-devs/pyjanitor",
+  "created": "2026-02-11",
+  "files": 5,
+  "lines": 122,
+  "fail_to_pass": 3,
+  "interface": false,
+  "stratum": "large"
+ },
+ {
+  "task": "ultraplot__ultraplot-696",
+  "repo": "Ultraplot/UltraPlot",
+  "created": "2026-04-16",
+  "files": 1,
+  "lines": 12,
+  "fail_to_pass": 2,
+  "interface": false,
+  "stratum": "small"
+ },
+ {
+  "task": "tobymao__sqlglot-7479",
+  "repo": "tobymao/sqlglot",
+  "created": "2026-04-09",
+  "files": 2,
+  "lines": 28,
+  "fail_to_pass": 1,
+  "interface": false,
+  "stratum": "medium"
+ },
+ {
+  "task": "meltano__meltano-9950",
+  "repo": "meltano/meltano",
+  "created": "2026-04-10",
+  "files": 1,
+  "lines": 47,
+  "fail_to_pass": 3,
+  "interface": false,
+  "stratum": "large"
+ },
+ {
+  "task": "gammapy__gammapy-6409",
+  "repo": "gammapy/gammapy",
+  "created": "2026-02-18",
+  "files": 2,
+  "lines": 10,
+  "fail_to_pass": 5,
+  "interface": false,
+  "stratum": "small"
+ },
+ {
+  "task": "python-markdown__markdown-1587",
+  "repo": "Python-Markdown/markdown",
+  "created": "2026-01-20",
+  "files": 2,
+  "lines": 38,
+  "fail_to_pass": 1,
+  "interface": false,
+  "stratum": "medium"
+ },
+ {
+  "task": "scientific-python__docstub-123",
+  "repo": "scientific-python/docstub",
+  "created": "2026-01-14",
+  "files": 8,
+  "lines": 61,
+  "fail_to_pass": 6,
+  "interface": false,
+  "stratum": "large"
+ },
+ {
+  "task": "strands-agents__sdk-python-1734",
+  "repo": "strands-agents/sdk-python",
+  "created": "2026-02-19",
+  "files": 1,
+  "lines": 14,
+  "fail_to_pass": 4,
+  "interface": false,
+  "stratum": "small"
+ },
+ {
+  "task": "genericmappingtools__pygmt-4342",
+  "repo": "GenericMappingTools/pygmt",
+  "created": "2026-01-12",
+  "files": 1,
+  "lines": 19,
+  "fail_to_pass": 1,
+  "interface": false,
+  "stratum": "medium"
+ }
+]

@@ -1,0 +1,10 @@
+swe-rebench/scikit-learn__scikit-learn-33168
+swe-rebench/pgmpy__pgmpy-3137
+swe-rebench/copier-org__copier-2646
+swe-rebench/keras-team__keras-22138
+swe-rebench/pandas-dev__pandas-64092
+swe-rebench/jmcgeheeiv__pyfakefs-1286
+swe-rebench/tox-dev__sphinx-autodoc-typehints-607
+swe-rebench/allenneuraldynamics__aind-data-schema-1677
+swe-rebench/tox-dev__tox-3666
+swe-rebench/sqlfluff__sqlfluff-7615
