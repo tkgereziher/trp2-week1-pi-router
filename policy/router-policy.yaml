@@ -1,0 +1,112 @@
+# Copperline model-routing policy
+# ---------------------------------------------------------------
+# This file decides which model does each piece of work. The decision
+# engines only give advice; every rule below is applied AFTER that advice,
+# and nothing in a ticket or prompt can lower a model below a floor here.
+#
+# Change this file through a pull request, bump `version`, and run
+# `scripts/replay.py` over past traces before merging (see REPLAY.md).
+
+version: 1.0.0
+
+# Routing on or off. When off, every call uses `pinned` below, exactly
+# like plain Pi. Engineers can also turn it off for their own session
+# with `/route off`.
+routing_enabled: true
+
+# The single model used when routing is off (configuration A's model).
+pinned:
+  model: anthropic/claude-sonnet-5-5
+  effort: medium
+
+# Tiers, cheapest first. A "tier" is a model plus how hard it thinks.
+# Only models listed here may ever be chosen.
+tiers:
+  - name: economy
+    model: google/gemini-3.1-flash-lite
+    effort: low
+  - name: standard
+    model: openai/gpt-6.1-terra
+    effort: medium
+  - name: frontier
+    model: anthropic/claude-sonnet-5-5
+    effort: medium
+
+# Where a new task starts before there is any evidence about it.
+start_tier: standard
+
+# Work that touches these paths never runs below the named tier,
+# whatever the engine says or the ticket asks for.
+sensitive_paths:
+  - pattern: "**/payments/**"
+    min_tier: frontier
+    why: Money movement; a wrong change is a customer-facing incident.
+  - pattern: "**/auth/**"
+    min_tier: frontier
+    why: Authentication and permissions.
+  - pattern: "**/migrations/**"
+    min_tier: standard
+    why: Schema changes are hard to undo.
+
+# Spending limit for one task, in US dollars at list price.
+# Above 80% of it, routing stops stepping UP (floors still hold).
+cost_ceiling_per_task_usd: 2.00
+cost_ceiling_soft_fraction: 0.8
+
+# Target time for one model call. If the median of the last 5 calls on a
+# tier is slower than this, the router will not step up to a slower tier
+# for an optional reason (it still steps up for failures).
+latency_target_ms_per_call: 45000
+
+# STEP UP one tier when ANY of these happens in the session:
+step_up:
+  failed_commands_in_a_row: 2      # two shell commands failed back to back
+  failing_test_runs: 2             # the tests were run and failed twice
+  same_file_edits: 4               # the same file was edited 4 times
+  turns_without_progress: 5        # 5 turns with no successful edit or passing test
+
+# STEP DOWN one tier only when ALL of these hold:
+step_down:
+  clean_turns_in_a_row: 4          # 4 turns with no failed command or test
+  require_cache_cold_or_payback_within_calls: 3
+
+# Do NOT switch at all when:
+no_switch:
+  min_turns_between_switches: 3    # avoid flip-flopping
+  # A cheaper model must pay back the cost of rebuilding the prompt cache
+  # within this many calls, or we stay.
+  payback_horizon_calls: 4
+
+# The engine's advice is only used when it is at least this confident.
+# Low-confidence advice can never lower the tier; it is logged and ignored.
+engine_min_confidence: 0.6
+
+# Sub-tasks: work handed to a fresh context with a written spec.
+subtasks:
+  enabled: true
+  default_tier: economy            # a fresh context has a cold cache anyway
+  max_per_task: 4
+
+# Prompt-cache lifetimes, in seconds. Pi's model catalog provides these
+# for Anthropic (300 s); for the others it has none, so the values below
+# are ASSUMPTIONS from provider documentation and are checked against the
+# cached-token counts each provider actually reports (see DESIGN.md).
+cache_ttl_seconds_override:
+  openai: 300
+  google: 300
+
+# Whether changing only the thinking effort (same model) keeps the cache.
+# "full" = whole prefix stays cached; "system_only" = tools + system stay,
+# messages are rebuilt. Hypotheses to be confirmed from traces.
+effort_change_cache:
+  anthropic: system_only
+  openai: full
+  google: full
+
+# Prices: taken from Pi 1.8.0's model catalog (USD per million tokens).
+# Put a model here only to override the catalog, and say why.
+price_overrides: {}
+
+# Reference model for "what this would cost Copperline today", used to
+# reprice every result as a labelled estimate.
+reference_model: anthropic/claude-opus-5-5

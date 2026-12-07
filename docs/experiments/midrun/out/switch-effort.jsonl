@@ -1,0 +1,13 @@
+{"hook":"effort","event":"turn_start","turn":0,"ctx_model":"mock/mock-a","thinking":"low"}
+{"hook":"effort","event":"before_provider_request","payload_model":"mock-a"}
+{"hook":"effort","event":"message_end","served":"mock/mock-a"}
+{"hook":"effort","event":"turn_start","turn":1,"ctx_model":"mock/mock-a","thinking":"low"}
+{"hook":"effort","event":"setThinkingLevel","turn":1,"now":"high"}
+{"hook":"effort","event":"before_provider_request","payload_model":"mock-a"}
+{"hook":"effort","event":"message_end","served":"mock/mock-a"}
+{"hook":"effort","event":"turn_start","turn":2,"ctx_model":"mock/mock-a","thinking":"high"}
+{"hook":"effort","event":"before_provider_request","payload_model":"mock-a"}
+{"hook":"effort","event":"message_end","served":"mock/mock-a"}
+{"hook":"effort","event":"turn_start","turn":3,"ctx_model":"mock/mock-a","thinking":"high"}
+{"hook":"effort","event":"before_provider_request","payload_model":"mock-a"}
+{"hook":"effort","event":"message_end","served":"mock/mock-a"}

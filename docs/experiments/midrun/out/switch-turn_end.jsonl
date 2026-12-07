@@ -1,0 +1,14 @@
+{"hook":"turn_end","event":"turn_start","turn":0,"ctx_model":"mock/mock-a","thinking":"low"}
+{"hook":"turn_end","event":"before_provider_request","payload_model":"mock-a"}
+{"hook":"turn_end","event":"message_end","served":"mock/mock-a"}
+{"hook":"turn_end","event":"model_select","to":"mock/mock-b","source":"set"}
+{"hook":"turn_end","event":"setModel","where":"turn_end","turn":0,"ok":true,"ctx_model_after":"mock/mock-b"}
+{"hook":"turn_end","event":"turn_start","turn":1,"ctx_model":"mock/mock-b","thinking":"low"}
+{"hook":"turn_end","event":"before_provider_request","payload_model":"mock-b"}
+{"hook":"turn_end","event":"message_end","served":"mock/mock-b"}
+{"hook":"turn_end","event":"turn_start","turn":2,"ctx_model":"mock/mock-b","thinking":"low"}
+{"hook":"turn_end","event":"before_provider_request","payload_model":"mock-b"}
+{"hook":"turn_end","event":"message_end","served":"mock/mock-b"}
+{"hook":"turn_end","event":"turn_start","turn":3,"ctx_model":"mock/mock-b","thinking":"low"}
+{"hook":"turn_end","event":"before_provider_request","payload_model":"mock-b"}
+{"hook":"turn_end","event":"message_end","served":"mock/mock-b"}

@@ -1,0 +1,222 @@
+// The policy: loads the readable YAML file and turns engine advice into a decision.
+// Order of rules (first match decides, floors are applied last and always win):
+//   1. routing off            -> pinned model
+//   2. hard cost ceiling      -> lowest allowed tier
+//   3. step-up signal         -> one tier up            (policy's own signals, not the engine's)
+//   4. engine advice          -> up freely (soft ceiling / latency permitting);
+//                                down one tier only if step_down conditions hold
+//   5. no-switch guards       -> stay (too soon, or a step down that does not pay back)
+//   6. floor                  -> never below the min tier of any sensitive path touched
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
+import type { CostEstimate, EngineAdvice, PolicyDecision, SessionFeatures, Tier } from "./types.js";
+
+export interface SensitivePath {
+  pattern: string;
+  min_tier: string;
+  why?: string;
+}
+
+export interface Policy {
+  version: string;
+  routing_enabled: boolean;
+  pinned: { model: string; effort: Tier["effort"] };
+  tiers: Tier[];
+  start_tier: string;
+  sensitive_paths: SensitivePath[];
+  cost_ceiling_per_task_usd: number;
+  cost_ceiling_soft_fraction: number;
+  latency_target_ms_per_call: number;
+  step_up: {
+    failed_commands_in_a_row: number;
+    failing_test_runs: number;
+    same_file_edits: number;
+    turns_without_progress: number;
+  };
+  step_down: { clean_turns_in_a_row: number; require_cache_cold_or_payback_within_calls: number };
+  no_switch: { min_turns_between_switches: number; payback_horizon_calls: number };
+  engine_min_confidence: number;
+  subtasks: { enabled: boolean; default_tier: string; max_per_task: number };
+  cache_ttl_seconds_override: Record<string, number>;
+  effort_change_cache: Record<string, "full" | "system_only" | "none">;
+  price_overrides: Record<string, Partial<{ input: number; output: number; cacheRead: number; cacheWrite: number; why: string }>>;
+  reference_model: string;
+}
+
+export function loadPolicy(path: string): Policy {
+  const raw = parse(readFileSync(path, "utf8")) as Policy;
+  validatePolicy(raw);
+  return raw;
+}
+
+export function validatePolicy(p: Policy): void {
+  const errs: string[] = [];
+  if (!p.version) errs.push("version missing");
+  if (!Array.isArray(p.tiers) || p.tiers.length < 1) errs.push("tiers must be a non-empty list");
+  const names = new Set(p.tiers?.map((t) => t.name));
+  const check = (n: string, where: string) => {
+    if (!names.has(n)) errs.push(`${where}: unknown tier "${n}"`);
+  };
+  check(p.start_tier, "start_tier");
+  check(p.subtasks?.default_tier, "subtasks.default_tier");
+  for (const s of p.sensitive_paths ?? []) check(s.min_tier, `sensitive_paths ${s.pattern}`);
+  if (!(p.engine_min_confidence >= 0 && p.engine_min_confidence <= 1)) errs.push("engine_min_confidence must be 0..1");
+  if (!(p.cost_ceiling_per_task_usd > 0)) errs.push("cost_ceiling_per_task_usd must be > 0");
+  if (errs.length) throw new Error(`Invalid router policy: ${errs.join("; ")}`);
+}
+
+export function tierIndex(p: Policy, name: string): number {
+  return p.tiers.findIndex((t) => t.name === name);
+}
+
+export function tierForModel(p: Policy, model: string): Tier | undefined {
+  return p.tiers.find((t) => t.model === model);
+}
+
+// ---- sensitive-path floors -------------------------------------------------
+
+export function globToRegExp(glob: string): RegExp {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*" && glob[i + 1] === "*") {
+      if (glob[i + 2] === "/") {
+        re += "(?:.*/)?";
+        i += 2;
+      } else {
+        re += ".*";
+        i += 1;
+      }
+    } else if (c === "*") re += "[^/]*";
+    else if (c === "?") re += "[^/]";
+    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${re}$`);
+}
+
+/** Returns the highest floor implied by the touched paths, and which pattern set it. */
+export function floorFor(p: Policy, touchedPaths: Iterable<string>): { tier: string; pattern: string | null } {
+  let best = 0;
+  let pattern: string | null = null;
+  const compiled = p.sensitive_paths.map((s) => ({ s, re: globToRegExp(s.pattern) }));
+  for (const raw of touchedPaths) {
+    const path = raw.replace(/\\/g, "/");
+    const candidates = [path, path.replace(/^\/+/, ""), `/${path.replace(/^\/+/, "")}`];
+    for (const { s, re } of compiled) {
+      if (candidates.some((c) => re.test(c))) {
+        const idx = tierIndex(p, s.min_tier);
+        if (idx > best) {
+          best = idx;
+          pattern = s.pattern;
+        }
+      }
+    }
+  }
+  return { tier: p.tiers[best].name, pattern };
+}
+
+// ---- the decision ------------------------------------------------------------
+
+export interface DecideInput {
+  currentTier: string;
+  features: SessionFeatures;
+  touchedPaths: Iterable<string>;
+  advice: EngineAdvice | null;
+  routingEnabled: boolean;
+  /** median latency (ms) of recent calls per tier name */
+  recentLatencyMs: Record<string, number | undefined>;
+  /** estimate for moving from current tier to a candidate tier */
+  estimate: (to: Tier) => CostEstimate;
+}
+
+export function decide(p: Policy, d: DecideInput): PolicyDecision & { estimate: CostEstimate | null } {
+  const cur = Math.max(0, tierIndex(p, d.currentTier));
+  const floor = floorFor(p, d.touchedPaths);
+  const floorIdx = tierIndex(p, floor.tier);
+  const f = d.features;
+  const engineIdx = d.advice ? tierIndex(p, d.advice.tier) : -1;
+  const top = p.tiers.length - 1;
+
+  const out = (idx: number, rule: string, explanation: string, est: CostEstimate | null = null) => {
+    // 6. floor always wins
+    let finalIdx = idx;
+    let finalRule = rule;
+    let finalExpl = explanation;
+    if (finalIdx < floorIdx) {
+      finalIdx = floorIdx;
+      finalRule = `floor:${floor.pattern}`;
+      finalExpl = `Work touched ${floor.pattern}, which must run on at least ${floor.tier}; ${explanation.toLowerCase()} was overridden.`;
+    }
+    const tier = p.tiers[finalIdx];
+    return {
+      tier,
+      rule: finalRule,
+      explanation: finalExpl,
+      floorTier: floor.tier,
+      engineTier: d.advice?.tier ?? null,
+      candidateTier: p.tiers[idx].name,
+      switched: finalIdx !== cur,
+      estimate: finalIdx !== cur ? (est ?? d.estimate(tier)) : est,
+    };
+  };
+
+  // 1. routing off
+  if (!d.routingEnabled) {
+    const idx = Math.max(0, p.tiers.findIndex((t) => t.model === p.pinned.model));
+    return out(idx, "routing_off", "Routing is switched off, so the pinned model is used.");
+  }
+
+  // 2. hard ceiling
+  if (f.spentUsd >= p.cost_ceiling_per_task_usd) {
+    return out(0, "cost_ceiling", `This task has spent $${f.spentUsd.toFixed(2)}, over the $${p.cost_ceiling_per_task_usd} ceiling, so the cheapest allowed tier is used.`);
+  }
+  const softCeiling = f.spentUsd >= p.cost_ceiling_per_task_usd * p.cost_ceiling_soft_fraction;
+
+  // 3. policy's own step-up signals
+  const su = p.step_up;
+  const signal =
+    f.consecutiveFailedCommands >= su.failed_commands_in_a_row ? `${f.consecutiveFailedCommands} failed commands in a row`
+    : f.failingTestRuns >= su.failing_test_runs ? `${f.failingTestRuns} failing test runs`
+    : f.maxSameFileEdits >= su.same_file_edits ? `the same file edited ${f.maxSameFileEdits} times`
+    : f.turnsWithoutProgress >= su.turns_without_progress ? `${f.turnsWithoutProgress} turns without progress`
+    : null;
+  if (signal && cur < top && f.turnsSinceSwitch >= 1) {
+    return out(cur + 1, "step_up:signal", `Stepped up because of ${signal}.`);
+  }
+
+  // 4. engine advice
+  if (!d.advice || engineIdx < 0) return out(cur, "stay:no_advice", "No usable engine advice; staying.");
+  if (d.advice.confidence < p.engine_min_confidence) {
+    return out(cur, "stay:low_confidence", `The engine suggested ${d.advice.tier} with confidence ${d.advice.confidence.toFixed(2)}, below the ${p.engine_min_confidence} minimum; staying.`);
+  }
+  if (engineIdx === cur) return out(cur, "stay:engine_agrees", `The engine agrees with the current tier (${d.advice.reason}).`);
+
+  if (engineIdx > cur) {
+    if (softCeiling) return out(cur, "no_switch:soft_ceiling", `The engine asked for ${d.advice.tier}, but this task is past ${Math.round(p.cost_ceiling_soft_fraction * 100)}% of its cost ceiling; staying.`);
+    const lat = d.recentLatencyMs[p.tiers[engineIdx].name];
+    if (lat !== undefined && lat > p.latency_target_ms_per_call) {
+      return out(cur, "no_switch:latency", `The engine asked for ${d.advice.tier}, but its recent calls took ${Math.round(lat / 1000)}s, over the ${p.latency_target_ms_per_call / 1000}s target; staying.`);
+    }
+    if (f.turnsSinceSwitch < p.no_switch.min_turns_between_switches) {
+      return out(cur, "no_switch:too_soon", `The engine asked for ${d.advice.tier}, but the last switch was ${f.turnsSinceSwitch} turn(s) ago; staying.`);
+    }
+    return out(engineIdx, "engine_up", `Stepped up to ${d.advice.tier} on the engine's advice: ${d.advice.reason}.`);
+  }
+
+  // engine wants a cheaper tier: one step, only when step-down conditions hold
+  if (f.cleanTurnsInARow < p.step_down.clean_turns_in_a_row) {
+    return out(cur, "no_switch:not_clean", `The engine suggested a cheaper tier, but only ${f.cleanTurnsInARow} clean turn(s) in a row (need ${p.step_down.clean_turns_in_a_row}); staying.`);
+  }
+  if (f.turnsSinceSwitch < p.no_switch.min_turns_between_switches) {
+    return out(cur, "no_switch:too_soon", `The engine suggested a cheaper tier, but the last switch was ${f.turnsSinceSwitch} turn(s) ago; staying.`);
+  }
+  const target = p.tiers[cur - 1];
+  const est = d.estimate(target);
+  const pays =
+    !est.cacheWarmFrom ||
+    (est.paybackCalls !== null && est.paybackCalls <= Math.min(p.no_switch.payback_horizon_calls, p.step_down.require_cache_cold_or_payback_within_calls));
+  if (!pays) {
+    return out(cur, "no_switch:payback", `A cheaper tier would cost $${est.premiumUsd.toFixed(4)} more on the next call to rebuild the cache and ${est.paybackCalls === null ? "never pays back" : `pays back only after ${est.paybackCalls} calls`}; staying.`, est);
+  }
+  return out(cur - 1, "step_down", `Stepped down to ${target.name} after ${f.cleanTurnsInARow} clean turns (${est.cacheWarmFrom ? `pays back in ${est.paybackCalls} call(s)` : "cache was already cold"}).`, est);
+}

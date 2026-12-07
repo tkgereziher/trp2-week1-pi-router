@@ -1,0 +1,23 @@
+# Smoke-test policy: same rules as policy/router-policy.yaml, mock models only.
+version: smoke-1
+routing_enabled: true
+pinned: { model: mock/mock-a, effort: medium }
+tiers:
+  - { name: economy,  model: mock/mock-c, effort: low }
+  - { name: standard, model: mock/mock-b, effort: medium }
+  - { name: frontier, model: mock/mock-a, effort: medium }
+start_tier: standard
+sensitive_paths:
+  - { pattern: "**/payments/**", min_tier: frontier }
+cost_ceiling_per_task_usd: 2.0
+cost_ceiling_soft_fraction: 0.8
+latency_target_ms_per_call: 45000
+step_up: { failed_commands_in_a_row: 2, failing_test_runs: 2, same_file_edits: 4, turns_without_progress: 5 }
+step_down: { clean_turns_in_a_row: 2, require_cache_cold_or_payback_within_calls: 3 }
+no_switch: { min_turns_between_switches: 1, payback_horizon_calls: 4 }
+engine_min_confidence: 0.6
+subtasks: { enabled: true, default_tier: economy, max_per_task: 4 }
+cache_ttl_seconds_override: { mock: 300 }
+effort_change_cache: { mock: full }
+price_overrides: {}
+reference_model: mock/mock-a

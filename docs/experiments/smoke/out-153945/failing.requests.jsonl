@@ -1,0 +1,7 @@
+{"req":1,"model":"mock-b","n_messages":2,"last_role":"user","reasoning_effort":"medium"}
+{"req":2,"model":"mock-b","n_messages":4,"last_role":"tool","reasoning_effort":"medium"}
+{"req":3,"model":"mock-a","n_messages":6,"last_role":"tool","reasoning_effort":"medium"}
+{"req":4,"model":"mock-a","n_messages":8,"last_role":"tool","reasoning_effort":"medium"}
+{"req":5,"model":"mock-a","n_messages":10,"last_role":"tool","reasoning_effort":"medium"}
+{"req":6,"model":"mock-a","n_messages":12,"last_role":"tool","reasoning_effort":"medium"}
+{"req":7,"model":"mock-a","n_messages":14,"last_role":"tool","reasoning_effort":"medium"}

@@ -1,0 +1,8 @@
+.venv/
+node_modules/
+plugin/node_modules/
+*.env
+.env*
+jobs/
+docs/experiments/smoke/.last
+__pycache__/
