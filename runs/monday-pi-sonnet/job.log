@@ -1,0 +1,21 @@
+Inference credentials: 1 mappings across 1 trials
+pi / anthropic (1 trials): ANTHROPIC_API_KEY → ANTHROPIC_API_KEY; base URL=https://api.anthropic.com (best guess; not injected); API format=Agent/SDK default (unknown)
+Skipping image OS validation for hb__7665b56ca2a3175f41c93993f8f2fb0b: docker inspect returned 1
+Running command: set -eu; NODE_HOME="$HOME/.local/node"; mkdir -p "$NODE_HOME" "$HOME/.nvm"; tar -xzf /tmp/node-dl/node-v22.21.0-linux-x64.tar.gz -C "$NODE_HOME" --strip-components=1; printf "%s\n" "export PATH=\"$NODE_HOME/bin:\$PATH\"" > "$HOME/.nvm/nvm.sh"; . "$HOME/.nvm/nvm.sh"; node --version; npm -v; npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.8.0; pi --version
+Command outputs captured
+Running command: mkdir -p "$HOME/.pi/agent/extensions/copperline-router" && cp -r /tmp/copperline-router-staging/. "$HOME/.pi/agent/extensions/copperline-router/" && mkdir -p "/tmp/harbor-pi-agent/extensions/copperline-router" && cp -r /tmp/copperline-router-staging/. "/tmp/harbor-pi-agent/extensions/copperline-router/" && mkdir -p /logs/agent/router
+Command outputs captured
+Running command: pi_instruction_cb67a9051b23498a89b6f83ab9c5d232="$PI_INSTRUCTION_CB67A9051B23498A89B6F83AB9C5D232"; unset PI_INSTRUCTION_CB67A9051B23498A89B6F83AB9C5D232; . ~/.nvm/nvm.sh; mkdir -p /logs/agent/pi/sessions && { status=$(exec 3>&1; { printf "%s" "$pi_instruction_cb67a9051b23498a89b6f83ab9c5d232" | pi --print --mode json --session-dir /logs/agent/pi/sessions --provider anthropic --model claude-sonnet-5-5 3>&- 2>&1; echo "$?" >&3; } | node -e 'const fs = require("node:fs");
+const lines = require("node:readline").createInterface({
+    input: process.stdin, crlfDelay: Infinity,
+});
+lines.on("line", line => {
+    let type;
+    try { type = JSON.parse(line)?.type; } catch { /* plain-text diagnostic */ }
+    if (type !== "message_update" && type !== "tool_execution_update") {
+        fs.writeFileSync(1, line + "\n");
+    }
+});' 3>&- > /logs/agent/pi.txt) || status=$?; if [ "$status" != 0 ]; then tail -c 8192 /logs/agent/pi.txt >&2; exit "${status:-1}"; fi; }
+Command outputs captured
+Wrote Pi trajectory to runs\monday-pi-sonnet\tox-dev__sphinx-autodoc-typehint__oV5rdY6\agent\trajectory.json
+Collecting main service artifacts

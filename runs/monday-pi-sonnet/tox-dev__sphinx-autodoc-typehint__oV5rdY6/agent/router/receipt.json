@@ -1,0 +1,22 @@
+{
+  "calls": 3,
+  "failed_calls": 0,
+  "switches": 0,
+  "subtasks": 0,
+  "model_mix": {
+    "anthropic/claude-sonnet-5-5": {
+      "calls": 3,
+      "costUsd": 0.020680200000000003
+    }
+  },
+  "cost_usd": 0.02068,
+  "cache_hit_rate": 0.608611,
+  "est_cost_if_pinned_usd": 0.02068,
+  "est_cost_if_pinned_label": "ESTIMATE: same tokens and cache pattern repriced at anthropic/claude-sonnet-5-5; a pinned run would take a different path",
+  "est_cost_at_reference_usd": 0.04136,
+  "reference_model": "anthropic/claude-opus-5-5",
+  "router_decide_ms_total": 2.223572,
+  "engine": "rules@1.0.0",
+  "policy_version": "1.1.0",
+  "routing_enabled": false
+}

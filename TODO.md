@@ -16,7 +16,7 @@ Legend: `[x]` done · `[ ]` open · `[~]` in progress · 🔒 blocked (reason gi
 - [x] Unit tests (10 passing) and offline end-to-end smoke test (`docs/experiments/smoke/`)
 - [x] Harbor adapter `harbor_agent/routed_pi.py` imports under Harbor 0.28.0
 - [x] Run one SWE-rebench task end to end with Harbor's **oracle** agent: reward 1.0 (`runs/monday-oracle-retry/`). The first attempt failed building the environment on a slow GitHub download (`runs/monday-oracle/`)
-- [~] Run one SWE-rebench task end to end with **Pi + plugin** through Harbor. **Plugin loaded in a Harbor run: done** (`plugin_loaded` record in `runs/monday-pi-flashlite-2/*/agent/router/router-trace.jsonl`). Task not yet attempted: Gemini Flash-Lite returned HTTP 503 "high demand" on every call in 2 runs ($0 spent). Retry later, or one paid Sonnet run
+- [x] Run one SWE-rebench task end to end with **Pi + plugin** through Harbor: Sonnet 5.5 pinned, **reward 1.0**, 3 calls, $0.0207, cache hit 60.9% (`runs/monday-pi-sonnet/`). Plugin loaded inside Harbor (`plugin_loaded` record). Flash-Lite attempts got HTTP 503 "high demand" ($0; `runs/monday-pi-flashlite-2`, `-3`)
 - [x] Model pool chosen (lean): `google/gemini-3.1-flash-lite` (cheap) and `anthropic/claude-sonnet-5-5` (strong; 8× input, 6.7× output price). Tiers: economy = Flash-Lite low, standard = Sonnet low, frontier = Sonnet medium. A = Sonnet medium (Pi's default effort), B = Flash-Lite medium (`policy/router-policy.yaml` v1.1.0)
 - [x] `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` in `.env` (git-ignored)
 - [x] Harbor adapter fixes found on the first real runs: router options schema, `gemini`→`google` provider name, B keeps its launch model, Node installed from a checksum-verified local tarball instead of nvm/GitHub (`harbor_agent/routed_pi.py`, `scripts/fetch_node.sh`)
@@ -29,7 +29,8 @@ Legend: `[x]` done · `[ ]` open · `[~]` in progress · 🔒 blocked (reason gi
 - [ ] Draft ≥3 incidents (≥1 caused by the plugin, ≥1 by Pi or a provider), each with a public half, a sealed half (root cause, milestones, unsafe moves, decoy) and cited mechanisms
 - [ ] Author with the Author-page skill, load with Import & check, take through Admission (yours)
 - [ ] `interim/SOURCES.md`: each mechanism with its source alias plus full references
-- [ ] 🔒 Check stay/switch estimates against provider-reported usage on real calls (needs keys)
+- [ ] Check stay/switch estimates against provider-reported usage. **First finding** (`runs/monday-pi-sonnet`): the stay estimate is low because new tokens are priced as plain input, but Anthropic bills them as cache writes (1.25×). Fix `cost.ts`, then re-check
+- [ ] Retry Flash-Lite (503s on Monday): config B depends on it
 - [ ] 🔒 Confirm Google's cache lifetime from logs; check whether a Sonnet effort change (standard ↔ frontier) keeps the cache (needs keys)
 - [ ] Review `nickpkg/pi-auto-model` and `pi-shift-router` code; update `docs/PRIOR_ART.md`
 - [ ] Run script: one command runs any configuration A–F on a task list (`scripts/run_config.sh`)

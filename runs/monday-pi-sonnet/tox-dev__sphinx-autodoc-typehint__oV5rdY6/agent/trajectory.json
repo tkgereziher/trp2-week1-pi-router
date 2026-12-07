@@ -1,0 +1,164 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "session_id": "01a250d3-5f7a-7739-ab3e-1cdf2c79a19c",
+  "agent": {
+    "name": "pi",
+    "version": "1.8.0",
+    "model_name": "anthropic/claude-sonnet-5-5"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-12-07T14:06:01.773Z",
+      "source": "user",
+      "message": "autodoc-typehints fails on SQLAlchemy models\nWhen trying to document a project that's using SQLAlchemy, I get the following error message:\n\n```\nWARNING: error while formatting signature for module.DatabaseModel.created_at: Handler <function process_signature at 0x7f3faac891c0> for event 'autodoc-process-signature' threw an exception (exception: wrapper loop when unwrapping sqlalchemy.orm.mapped_column)\nWARNING: error while formatting signature for module.DatabaseModel.updated_at: Handler <function process_signature at 0x7f3faac891c0> for event 'autodoc-process-signature' threw an exception (exception: wrapper loop when unwrapping sqlalchemy.orm.mapped_column)\n\nExtension error (sphinx_autodoc_typehints):\nHandler <function process_signature at 0x7fdf8b48d1c0> for event 'autodoc-process-signature' threw an exception (exception: wrapper loop when unwrapping sqlalchemy.orm.mapped_column)\n```\n\nI fear SQLalchemy is generally troublesome when it comes to autodoc, which is why it's added to `autodoc_mock_imports` in my `conf.py`. Would it be possible to do something similar with sphinx-autodoc-typehints?\n\nA reproducible example:\n\n```python\nfrom datetime import datetime\n\nfrom sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column\nfrom sqlalchemy.sql import func\n\n\nclass DatabaseModel(DeclarativeBase):  # pylint: disable=too-few-public-methods\n    \"\"\"The declarative base for the ORM. Adds ``created_at`` and ``updated_at`` timestamp columns.\"\"\"\n\n    created_at: Mapped[datetime] = mapped_column(server_default=func.now())\n    \"\"\"A ``datetime`` object, that is set on creation.\"\"\"\n\n    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), server_onupdate=func.now())\n    \"\"\"A ``datetime`` object, that is updated on changes.\"\"\"\n```",
+      "extra": {
+        "pi_event_id": "8890db1d",
+        "pi_parent_id": "b1e33cd1"
+      }
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-12-07T14:06:08.157Z",
+      "source": "agent",
+      "model_name": "anthropic/claude-sonnet-5-5",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_01AJKJz9Yk1ptc6UZD79s6gu",
+          "function_name": "bash",
+          "arguments": {
+            "command": "grep -n \"unwrap\\|def process_signature\" -B3 -A25 /testbed/src/sphinx_autodoc_typehints/__init__.py | sed -n 1,120p",
+            "timeout": 20
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_01AJKJz9Yk1ptc6UZD79s6gu",
+            "content": "364-    return \"\\n\".join(aligned_prefix + aligned_suffix)\n365-\n366-\n367:def process_signature(  # noqa: C901, PLR0913, PLR0917\n368-    app: Sphinx,\n369-    what: str,\n370-    name: str,\n371-    obj: Any,\n372-    options: Options,  # noqa: ARG001\n373-    signature: str,  # noqa: ARG001\n374-    return_annotation: str,  # noqa: ARG001\n375-) -> tuple[str, None] | None:\n376-    \"\"\"\n377-    Process the signature.\n378-\n379-    :param app:\n380-    :param what:\n381-    :param name:\n382-    :param obj:\n383-    :param options:\n384-    :param signature:\n385-    :param return_annotation:\n386-    :return:\n387-    \"\"\"\n388-    if not callable(obj):\n389-        return None\n390-\n391-    original_obj = obj\n392-    obj = getattr(obj, \"__init__\", getattr(obj, \"__new__\", None)) if inspect.isclass(obj) else obj\n393-    if not getattr(obj, \"__annotations__\", None):  # when has no annotation we cannot autodoc typehints so bail\n394-        return None\n395-\n396:    obj = inspect.unwrap(obj)\n397-    sph_signature = sphinx_signature(obj, type_aliases=app.config[\"autodoc_type_aliases\"])\n398-    typehints_formatter: Callable[..., str | None] | None = getattr(app.config, \"typehints_formatter\", None)\n399-\n400-    def _get_formatted_annotation(annotation: TypeVar) -> TypeVar:\n401-        if typehints_formatter is None:\n402-            return annotation\n403-        formatted_name = typehints_formatter(annotation)\n404-        return annotation if not isinstance(formatted_name, str) else TypeVar(formatted_name)\n405-\n406-    if app.config.typehints_use_signature_return:\n407-        sph_signature = sph_signature.replace(\n408-            return_annotation=_get_formatted_annotation(sph_signature.return_annotation)\n409-        )\n410-\n411-    if app.config.typehints_use_signature:\n412-        parameters = [\n413-            param.replace(annotation=_get_formatted_annotation(param.annotation))\n414-            for param in sph_signature.parameters.values()\n415-        ]\n416-    else:\n417-        parameters = [param.replace(annotation=inspect.Parameter.empty) for param in sph_signature.parameters.values()]\n418-\n419-    # if we have parameters we may need to delete first argument that's not documented, e.g. self\n420-    start = 0\n421-    if parameters:\n--\n732-    if not callable(obj):\n733-        return\n734-    obj = obj.__init__ if inspect.isclass(obj) else obj\n735:    obj = inspect.unwrap(obj)\n736-\n737-    try:\n738-        signature = sphinx_signature(obj, type_aliases=app.config[\"autodoc_type_aliases\"])\n739-    except (ValueError, TypeError):\n740-        signature = None\n741-\n742-    localns = {key: MyTypeAliasForwardRef(value) for key, value in app.config[\"autodoc_type_aliases\"].items()}\n743-    type_hints = get_all_type_hints(app.config.autodoc_mock_imports, obj, name, localns)\n744-    app.config._annotation_globals = getattr(obj, \"__globals__\", {})  # noqa: SLF001\n745-    try:\n746-        _inject_types_to_docstring(type_hints, signature, original_obj, app, what, name, lines)\n747-    finally:\n748-        delattr(app.config, \"_annotation_globals\")\n749-\n750-\n751-def _get_sphinx_line_keyword_and_argument(line: str) -> tuple[str, str | None] | None:\n752-    \"\"\"\n753-    Extract a keyword, and its optional argument out of a sphinx field option line.\n754-\n755-    For example\n756-    >>> _get_sphinx_line_keyword_and_argument(\":param parameter:\")\n757-    (\"param\", \"parameter\")\n758-    >>> _get_sphinx_line_keyword_and_argument(\":return:\")\n759-    (\"return\", None)\n760-    >>> _get_sphinx_line_keyword_and_argument(\"some invalid line\")",
+            "extra": {
+              "tool_name": "bash",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 3282,
+        "completion_tokens": 129,
+        "cached_tokens": 0,
+        "cost_usd": 0.009493,
+        "extra": {
+          "cache_write_tokens": 3278,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 3411
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "2f4b764c",
+        "pi_parent_id": "8890db1d",
+        "provider": "anthropic",
+        "api": "anthropic-messages",
+        "response_id": "msg_011ChnVbLgs61iuJNi2LpJYG",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_use"
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-12-07T14:06:10.556Z",
+      "source": "agent",
+      "model_name": "anthropic/claude-sonnet-5-5",
+      "message": "Guard both unwraps.",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_01XoRKcU43YxYNUskRUzb8o1",
+          "function_name": "bash",
+          "arguments": {
+            "command": "cd /testbed/src/sphinx_autodoc_typehints && python - <<'E'\np='__init__.py'\ns=open(p).read()\ns=s.replace(\"\"\"    obj = inspect.unwrap(obj)\n    sph_signature\"\"\",\"\"\"    try:\n        obj = inspect.unwrap(obj)\n    except ValueError:\n        return None\n    sph_signature\"\"\")\ns=s.replace(\"\"\"    obj = inspect.unwrap(obj)\n\n    try:\n        signature\"\"\",\"\"\"    try:\n        obj = inspect.unwrap(obj)\n    except ValueError:\n        return\n    try:\n        signature\"\"\")\nopen(p,'w').write(s)\nE\ngit diff --stat",
+            "timeout": 20
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_01XoRKcU43YxYNUskRUzb8o1",
+            "content": "src/sphinx_autodoc_typehints/__init__.py | 11 ++++++++---\n 1 file changed, 8 insertions(+), 3 deletions(-)",
+            "extra": {
+              "tool_name": "bash",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 4866,
+        "completion_tokens": 300,
+        "cached_tokens": 3278,
+        "cost_usd": 0.0072968,
+        "extra": {
+          "cache_write_tokens": 1586,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 5166
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "cb95ec89",
+        "pi_parent_id": "0f87c752",
+        "provider": "anthropic",
+        "api": "anthropic-messages",
+        "response_id": "msg_011ChnVbnwgLmSyyZb8XXMAy",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_use"
+      }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-12-07T14:06:13.209Z",
+      "source": "agent",
+      "model_name": "anthropic/claude-sonnet-5-5",
+      "message": "I fixed the crash in `src/sphinx_autodoc_typehints/__init__.py`, but I haven't run the tests or a Sphinx build, and I haven't tried your SQLAlchemy example.\n\nThe error came from `inspect.unwrap` hitting a wrapper loop on `mapped_column`. I wrapped it in `try/except ValueError` in two places:\n- **`process_signature`:** it now returns `None`, so autodoc keeps its default signature.\n- **The docstring handler:** it now returns early, so no type hints are injected for that object.\n\nWith this change, attributes like `created_at` and `updated_at` get no type hints from this extension, and the build no longer fails on them. I didn't add anything like mock imports for SQLAlchemy.",
+      "metrics": {
+        "prompt_tokens": 5230,
+        "completion_tokens": 249,
+        "cached_tokens": 4864,
+        "cost_usd": 0.0038904000000000005,
+        "extra": {
+          "cache_write_tokens": 364,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 5479
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "5484ad25",
+        "pi_parent_id": "67d8de1b",
+        "provider": "anthropic",
+        "api": "anthropic-messages",
+        "response_id": "msg_011ChnVbymJda3ieXgswzhnj",
+        "response_model": null,
+        "stop_reason": "stop",
+        "raw_stop_reason": "end_turn"
+      }
+    }
+  ],
+  "final_metrics": {
+    "total_prompt_tokens": 13378,
+    "total_completion_tokens": 678,
+    "total_cached_tokens": 8142,
+    "total_cost_usd": 0.020680200000000003,
+    "total_steps": 4,
+    "extra": {
+      "cache_write_tokens": 5228,
+      "reasoning_tokens": 0,
+      "pi_total_tokens": 14056
+    }
+  }
+}
