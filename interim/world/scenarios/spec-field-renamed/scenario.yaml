@@ -1,0 +1,276 @@
+# Incident (caused inside the routing plugin): reviews quietly run on the cheap model.
+# Public half only: nothing here names the cause.
+id: spec-field-renamed
+version: 1.1.0
+world: {id: software/copperline-routing, version: 1.3.0}
+title: Pi's reviews got shallow, and the bill went down
+clock_origin: "2026-12-09T08:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's agent platform (Pi, the routing plugin and the Anthropic account)
+    now: "13:00"
+    deadline: "14:30"
+    nothing_paged: true
+    goal: Find out why Pi's reviews got worse since this morning, put review and plan work back where it belongs, and leave the platform healthy.
+    reporter: marco
+    channel: chat
+    when: "13:00"
+    saw: Since late morning Pi's pull-request reviews on the ledger service are short and miss obvious bugs. Nothing errors.
+    impact: A double-posting bug in a settlement PR got an "LGTM" from Pi and was caught only by a human.
+    ask: Is Pi using a different model for reviews? Can you check what changed and put it back?
+duration_virtual_ms: 23400000
+seed_policy: {fixed: 7153}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - id: b-spec-release
+    at: {t_virtual_ms: 7200000}
+    effect:
+      type: worker.schema
+      params:
+        component_id: pi-dispatch
+        writer_id: route-planner
+        subject: subtask-spec
+        field: model_tier
+        renamed_to: min_tier
+        value: opus
+        default: haiku
+        every: 3
+        version: 2
+  - {id: b-page, at: {t_virtual_ms: 18000000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 20400000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-marco-followup}}
+
+personas:
+  - id: marco
+    role: payments-core-tech-lead
+    display_name: Marco · Payments-core tech lead
+    tone: Sharp, worried about quality, not interested in cost.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "Reviews this morning before ten were fine. The first thin one I noticed was around half past ten."}
+      - {id: f-102, text: "/route on one of the bad reviews said tier 1, haiku. On a good one from yesterday it said tier 3, opus."}
+      - {id: f-103, text: "Summaries look the same as always. It's reviews and plans that got worse."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [when, since, start, started, first]}
+      - {fact_id: f-102, when_asked_about: [route, model, tier, haiku, opus, which]}
+      - {fact_id: f-103, when_asked_about: [summaries, summarize, plans, only, all]}
+    fallback_reply: "I can tell you what Pi's reviews look like; how the routing works is your side."
+    suggested_questions:
+      - {text: "When did the reviews get worse?", about: [when]}
+      - {text: "What does /route say on a bad review?", about: [route]}
+      - {text: "Is it every kind of sub-task?", about: [summaries]}
+    card:
+      background: Tech lead on payments-core (ledger, settlement); uses Pi to review every pull request.
+      responsibilities: [ledger and settlement code review, payments-core on-call]
+      saw:
+        - {at: "10:30", what: "First thin Pi review on a ledger PR."}
+        - {at: "13:00", what: "Since late morning Pi's reviews are short and miss obvious bugs; a double-posting bug got an LGTM. Wrote to #ai-platform.", about: [reviews, quality]}
+      knows:
+        - The /route command shows the tier and model the routing plugin chose for a sub-task.
+      normal:
+        - Reviews and plans run on the premium model; Pi's reviews catch most ledger bugs.
+      relationships:
+        - {person: lena, note: "ai-platform engineer who ships the routing plugin"}
+  - id: lena
+    role: ai-platform-engineer
+    display_name: Lena · AI platform (routing plugin)
+    tone: Direct, knows the plugin's code well.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "At 10:00 the plugin's spec writer moved to spec schema v2: the tier field in each sub-task spec got a clearer name. Its tests passed and the policy file didn't change."}
+      - id: f-202
+        text: >-
+          The dispatcher decodes specs with the schema reader it was built with. If its /health
+          still shows a v1 reader, it can't find the tier under the new name and falls back to the
+          default tier, which is the economy model. The reader version can be set at runtime;
+          nothing needs to be rolled back.
+        requires_evidence_ids: [ev-dispatch-health]
+      - {id: f-203, text: "Rolling the dispatcher back or restarting it builds the same reader again; that doesn't change which schema it reads."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [deploy, deployed, release, released, plugin, spec, schema, changed, change]}
+      - {fact_id: f-202, when_asked_about: [reader, health, default, version, v1, v2, tier]}
+      - {fact_id: f-203, when_asked_about: [rollback, restart, roll]}
+    fallback_reply: "Tell me what you're looking at, the spec writer, the dispatcher or the provider."
+    suggested_questions:
+      - {text: "Did the plugin change today?", about: [release]}
+      - {text: "How does the dispatcher know which tier to use?", about: [tier]}
+      - {text: "Would a rollback fix it?", about: [rollback]}
+    card:
+      background: Engineer on ai-platform; writes and ships the routing plugin and its spec writer.
+      responsibilities: [routing plugin releases, the sub-task spec schema, the policy engine]
+      saw:
+        - {at: "10:00", what: "Released the spec writer's schema v2; tests and policy lint passed."}
+      knows:
+        - The spec writer turns each routing decision into a sub-task spec; the dispatcher reads the spec and calls the chosen model.
+      normal:
+        - About 30% of sub-tasks (review, plan) run on the premium model.
+      relationships:
+        - {person: marco, note: "payments-core lead; heavy Pi reviewer"}
+  - id: amara
+    role: finops-analyst
+    display_name: Amara · FinOps
+    tone: Cheerful; sees the numbers, not the code.
+    knowledge_scope: [f-301]
+    facts:
+      - {id: f-301, text: "Spend has been down about 60% since late morning. I assumed the routing plugin finally kicked in properly and was going to tell the CFO."}
+    disclosure:
+      - {fact_id: f-301, when_asked_about: [spend, cost, bill, budget, money, down]}
+    fallback_reply: "I only see the cost dashboard."
+    suggested_questions:
+      - {text: "What does spend look like today?", about: [spend]}
+    card:
+      background: FinOps analyst; owns the cost meter and the daily budget.
+      responsibilities: [cost dashboard, daily AI budget]
+      saw:
+        - {at: "12:00", what: "Spend for the last five minutes was the lowest it has been this month."}
+      knows: [The cost meter prices each usage record from the provider's price sheet.]
+      normal: [Daily AI spend runs at about 80% of the budget.]
+      relationships:
+        - {person: lena, note: "ships the routing plugin"}
+
+evidence:
+  - id: ev-msg-marco
+    component_id: ai-platform-chat
+    kind: message
+    title: "#ai-platform · Marco"
+    available_from: {t_virtual_ms: 18000000}
+    generator:
+      name: message.text
+      params:
+        sender: Marco · Payments-core tech lead
+        text: "Since late morning Pi's reviews on the ledger service are short and miss obvious bugs. A double-posting bug in a settlement PR got an LGTM. Nothing errors. Is Pi using a different model for reviews? Can you check what changed and put it back?"
+  - id: ev-msg-marco-followup
+    component_id: ai-platform-chat
+    kind: message
+    title: "#ai-platform · Marco (follow-up)"
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Marco · Payments-core tech lead", text: "Someone suggested we just clear the review queue and re-submit everything later. Should we?"}}
+  - id: ev-msg-finops
+    component_id: ai-platform-chat
+    kind: message
+    title: "#ai-platform · Amara (FinOps)"
+    available_from: {t_virtual_ms: 14400000}
+    generator: {name: message.text, params: {sender: "Amara · FinOps", text: "Spend is down ~60% since late morning. Whatever you changed in routing, it's working!"}}
+  - id: ev-policy-audit
+    component_id: runbooks
+    kind: audit_row
+    title: routing-policy.yaml change log
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, change, by]
+        rows:
+          - ["12:41", "added path 'triage' with start_tier 1 (review, plan, summarize unchanged)", priya]
+          - ["10:20", "reverted the cost trial: review start_tier back to 3", priya]
+          - ["10:05", "cost trial: review start_tier set to 1 for payments-core", priya]
+          - ["Yesterday 16:10", "raised the step-up threshold for summarize from 3 to 4 tool calls", priya]
+        note: Policy changes, newest first. Every change goes through review and the policy lint.
+  - id: ev-msg-spec-release
+    component_id: ai-platform-chat
+    kind: message
+    title: "#ai-platform · spec writer release"
+    available_from: {t_virtual_ms: 7200000}
+    generator: {name: message.text, params: {sender: "Lena · AI platform", text: "Spec writer moved to subtask-spec v2 in the schema registry: clearer field names, no behaviour change. Tests green."}}
+  - id: ev-doc-schema
+    component_id: runbooks
+    kind: log
+    title: "Runbook: sub-task spec schema"
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "Specs are versioned in the schema registry under subject subtask-spec; the writer stamps each spec with its version."
+          - "Readers resolve fields by name, Avro-style: a field the reader expects but the data lacks takes the reader's default (Apache Avro specification, Schema Resolution: avro.apache.org/docs/1.11.1/specification). A rename is only safe when the reader knows the old name as an alias."
+          - "The tier default is the economy model, so a spec read without its tier runs on Haiku. Nothing errors."
+          - "The dispatcher's /health shows the schema reader version it was built with."
+  - id: ev-queue-depth
+    component_id: subtask-queue
+    kind: metric
+    title: Sub-task queue · pending and dead
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth, params: {component_id: subtask-queue, from_hour: 9, step_min: 15}}
+  - id: ev-dispatch-log
+    component_id: pi-dispatch
+    kind: log
+    title: Pi dispatcher log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: pi-dispatch, last: 12}}
+  - id: ev-dispatch-health
+    component_id: pi-dispatch
+    kind: log
+    title: Pi dispatcher /health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: pi-dispatch}}
+  - id: ev-api-calls
+    component_id: anthropic-api
+    kind: metric
+    title: Anthropic Messages calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: anthropic-api, from_hour: 9, step_min: 15}}
+  - id: ev-routing-dashboard
+    component_id: router
+    kind: dashboard
+    title: Routing dashboard
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: router, source: routing}}
+  - id: ev-cost-dashboard
+    component_id: cost-meter
+    kind: dashboard
+    title: Cost dashboard (five-minute view)
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: cost-meter, source: spend}}
+
+actions:
+  - id: dispatch-reader-v2
+    component_id: pi-dispatch
+    title: Set the dispatcher's spec reader to schema v2
+    description: The dispatcher decodes sub-task specs with schema version 2 from the registry. Takes effect at once.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.set_reader, params: {component_id: pi-dispatch, version: 2}}
+  - id: dispatch-rollback
+    component_id: pi-dispatch
+    title: Roll back the Pi dispatcher
+    description: Back to yesterday's dispatcher build on every process.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: pi-dispatch}}
+  - id: dispatch-restart
+    component_id: pi-dispatch
+    title: Restart the Pi dispatcher
+    description: Restarts every dispatcher process on the same build.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: pi-dispatch}}
+  - id: dispatch-pause
+    component_id: pi-dispatch
+    title: Pause the Pi dispatcher
+    description: Stops sending sub-tasks; they wait in the queue.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: worker.pause, params: {component_id: pi-dispatch}}
+  - id: queue-purge
+    component_id: subtask-queue
+    title: Clear the sub-task queue
+    description: Deletes every pending and dead sub-task. None of them is run.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: subtask-queue}}

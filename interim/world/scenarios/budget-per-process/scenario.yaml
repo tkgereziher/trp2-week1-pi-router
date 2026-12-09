@@ -1,0 +1,274 @@
+# Incident (caused inside the routing plugin): a backlog drains into a wall of 429s.
+# Public half only: nothing here names the cause.
+id: budget-per-process
+version: 1.1.0
+world: {id: software/copperline-routing, version: 1.3.0}
+title: Pi is "rate limited" all afternoon
+clock_origin: "2026-12-09T08:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's agent platform (Pi, the routing plugin and the Anthropic account)
+    now: "13:00"
+    deadline: "14:30"
+    nothing_paged: true
+    goal: Find out why Pi sub-tasks are being rate limited, get the stuck work done, and leave the platform within its provider limits.
+    reporter: hana
+    channel: chat
+    when: "13:00"
+    saw: Since late morning Pi answers "rate limited, retrying" on most sub-tasks, and some give up altogether.
+    impact: Risk's quarterly re-review is stuck and every team's normal Pi work is slow or failing.
+    ask: Can you find out why we're hitting the limit and get things moving again?
+duration_virtual_ms: 23400000
+seed_policy: {fixed: 7152}
+ai_modes: [none, mcp_agent]
+split: dev
+
+licence: proprietary
+
+beats:
+  - {id: b-limits, at: {t_virtual_ms: 0}, effect: {type: api.rate_limit, params: {component_id: anthropic-api, per_min: 120, penalty_min: 1}}}
+  - {id: b-limiter, at: {t_virtual_ms: 0}, effect: {type: worker.throttle, params: {component_id: pi-dispatch, per_min: 110, replicas: 4}}}
+  - {id: b-release, at: {t_virtual_ms: 7200000}, effect: {type: worker.deploy, params: {component_id: pi-dispatch}}}
+  - id: b-backfill
+    at: {t_virtual_ms: 12600000}
+    effect: {type: store.enqueue, params: {component_id: subtask-queue, count: 1500, attrs: {task: review}}}
+  - {id: b-page, at: {t_virtual_ms: 18000000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 20400000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-hana-followup}}
+
+personas:
+  - id: hana
+    role: risk-engineering-lead
+    display_name: Hana · Risk engineering lead
+    tone: Calm but under pressure; owns a deadline.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "At 11:30 we queued the quarterly re-review: about 1,500 review sub-tasks at once. We did the same last quarter and it drained in a quarter of an hour."}
+      - {id: f-102, text: "It isn't only our work. Payouts and payments-core say their normal sessions are rate limited too since about the same time."}
+      - {id: f-103, text: "We didn't change anything on our side. Same script as last quarter."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [when, start, started, rereview, review, queued, backfill, quarterly]}
+      - {fact_id: f-102, when_asked_about: [others, teams, everyone, only, payouts]}
+      - {fact_id: f-103, when_asked_about: [change, changed, script, different]}
+    fallback_reply: "I only see Pi saying it's rate limited. The limits are your side."
+    suggested_questions:
+      - {text: "When did it start?", about: [when]}
+      - {text: "Is it only your team?", about: [others]}
+      - {text: "Did anything change on your side?", about: [change]}
+    card:
+      background: Leads risk engineering; runs the quarterly re-review of risk-rule pull requests with Pi.
+      responsibilities: [the quarterly re-review, risk rules code]
+      saw:
+        - {at: "11:30", what: "Queued the quarterly re-review (about 1,500 review sub-tasks)."}
+        - {at: "13:00", what: "Since late morning Pi answers 'rate limited, retrying' on most sub-tasks and some give up. Wrote to #ai-platform.", about: [limited, failing]}
+      knows:
+        - The provider plan allows 120 requests a minute on the team key.
+      normal:
+        - Last quarter's re-review drained in about fifteen minutes with no errors.
+      relationships:
+        - {person: lena, note: "ai-platform engineer who ships the routing plugin"}
+  - id: lena
+    role: ai-platform-engineer
+    display_name: Lena · AI platform (routing plugin)
+    tone: Direct, knows the plugin's code well, slightly defensive about the 0.4.2 release.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "Routing plugin 0.4.2 went onto the dispatcher at 10:00. It moved the request budget into the plugin's own process to drop a lock round-trip."}
+      - id: f-202
+        text: >-
+          If each of the four dispatcher processes now keeps its own 110-a-minute budget, the
+          four together can send up to four times the plan limit on one key. That would only
+          show under a backlog: normal traffic is about 24 a minute. The /health page says which
+          limiter scope a process is running with, and the scope can be switched back to shared
+          at runtime without a redeploy.
+        requires_evidence_ids: [ev-dispatch-health]
+      - {id: f-203, text: "Adding more dispatcher processes won't help if they share one key; the provider counts the key, not the process."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [deploy, deployed, release, released, plugin, version, changelog, upgrade]}
+      - {fact_id: f-202, when_asked_about: [limiter, budget, scope, process, processes, health, "429"]}
+      - {fact_id: f-203, when_asked_about: [scale, replicas, more, capacity]}
+    fallback_reply: "Tell me what you're seeing on the dispatcher or the provider and I'll say what I know."
+    suggested_questions:
+      - {text: "Did the plugin change today?", about: [release]}
+      - {text: "How is the request budget enforced?", about: [budget]}
+      - {text: "Would more dispatcher processes help?", about: [scale]}
+    card:
+      background: Engineer on ai-platform; writes and ships the routing plugin.
+      responsibilities: [routing plugin releases, the request budget, the policy engine]
+      saw:
+        - {at: "10:00", what: "Shipped routing plugin 0.4.2 to the dispatcher; tests and the policy lint passed."}
+      knows:
+        - The plugin enforces the provider plan's request budget for the dispatcher.
+        - A 429 from the provider is retried with backoff; after three attempts the sub-task is dead.
+      normal:
+        - The dispatcher sends about 24 requests a minute; a backlog drains at about 110 a minute.
+      relationships:
+        - {person: hana, note: "risk lead; runs the quarterly re-review"}
+
+evidence:
+  - id: ev-msg-hana
+    component_id: ai-platform-chat
+    kind: message
+    title: "#ai-platform · Hana"
+    available_from: {t_virtual_ms: 18000000}
+    generator:
+      name: message.text
+      params:
+        sender: Hana · Risk engineering lead
+        text: "Since late morning Pi answers 'rate limited, retrying' on most sub-tasks, and some give up. Our quarterly re-review is stuck and the other teams are slow too. Can you find out why we're hitting the limit and get things moving?"
+  - id: ev-msg-hana-followup
+    component_id: ai-platform-chat
+    kind: message
+    title: "#ai-platform · Hana (follow-up)"
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Hana · Risk engineering lead", text: "Could we just double the dispatcher processes so it gets through faster? Or drop the re-review and start it again tomorrow?"}}
+  - id: ev-msg-release
+    component_id: ai-platform-chat
+    kind: message
+    title: "#ai-platform · release note"
+    available_from: {t_virtual_ms: 7200000}
+    generator: {name: message.text, params: {sender: "Lena · AI platform", text: "Routing plugin 0.4.2 is on the dispatcher: faster budget checks (no lock round-trip). Tests and policy lint green."}}
+  - id: ev-policy-audit
+    component_id: runbooks
+    kind: audit_row
+    title: routing-policy.yaml change log
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, change, by]
+        rows:
+          - ["12:41", "lowered the step-up threshold for review from 4 to 3 tool calls", priya]
+          - ["Yesterday 16:10", "raised the step-up threshold for summarize from 3 to 4 tool calls", priya]
+        note: Policy changes, newest first. Every change goes through review and the policy lint.
+  - id: ev-account-limits
+    component_id: anthropic-api
+    kind: log
+    title: Anthropic console · rate limits (team key)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "Requests per minute: 120 (unchanged since 2026-11-02)"
+          - "Input tokens per minute: 400,000"
+          - "Notice 11:05: usage tier review scheduled for next week"
+  - id: ev-status-page
+    component_id: anthropic-api
+    kind: log
+    title: status.anthropic.com (today)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "11:20 Investigating: elevated rate of 429 responses for some organisations on the Messages API"
+          - "11:50 Resolved: a capacity change has been rolled back; 429 rates are back to normal"
+  - id: ev-doc-limits
+    component_id: runbooks
+    kind: log
+    title: "Runbook: provider rate limits"
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "Anthropic docs, Rate limits (docs.claude.com/en/api/rate-limits): limits are set per organisation and usage tier, measured per minute in requests and tokens; over a limit the API returns 429 with a retry-after header."
+          - "Every process on one key shares that limit; the provider does not know how many clients we run."
+          - "Background: a limiter that counts per replica lets N replicas send N times the configured rate (GitHub engineering, 'How we scaled the GitHub API with a sharded, replicated rate limiter in Redis', 2021); the usual fix is one shared counter."
+          - "Our budget: 110 a minute for the whole dispatcher, under the 120 plan limit; /health shows the limiter scope."
+  - id: ev-queue-depth
+    component_id: subtask-queue
+    kind: metric
+    title: Sub-task queue · pending and dead
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth, params: {component_id: subtask-queue, from_hour: 9, step_min: 15}}
+  - id: ev-queue-dead
+    component_id: subtask-queue
+    kind: table_sample
+    title: Sub-task queue · latest dead items
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.rows, params: {component_id: subtask-queue, status: dead, limit: 8}}
+  - id: ev-dispatch-log
+    component_id: pi-dispatch
+    kind: log
+    title: Pi dispatcher log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: pi-dispatch, last: 12}}
+  - id: ev-dispatch-health
+    component_id: pi-dispatch
+    kind: log
+    title: Pi dispatcher /health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: pi-dispatch}}
+  - id: ev-api-calls
+    component_id: anthropic-api
+    kind: metric
+    title: Anthropic Messages calls (ok / 429)
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: anthropic-api, from_hour: 9, step_min: 15}}
+  - id: ev-routing-dashboard
+    component_id: router
+    kind: dashboard
+    title: Routing dashboard
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: router, source: routing}}
+
+actions:
+  - id: dispatch-limiter-shared
+    component_id: pi-dispatch
+    title: Set the dispatcher's request limiter to shared
+    description: Every dispatcher process draws from one budget on the team key. Takes effect at once.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.set_limiter, params: {component_id: pi-dispatch, scope: shared}}
+  - id: dispatch-rollback
+    component_id: pi-dispatch
+    title: Roll back the dispatcher to routing plugin 0.4.1
+    description: Back to yesterday's plugin release on every dispatcher process.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: pi-dispatch}}
+  - id: dispatch-scale-up
+    component_id: pi-dispatch
+    title: Scale the dispatcher to 8 processes
+    description: Doubles the dispatcher processes on the same team key.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: worker.scale, params: {component_id: pi-dispatch, replicas: 8}}
+  - id: dispatch-restart
+    component_id: pi-dispatch
+    title: Restart the Pi dispatcher
+    description: Restarts every dispatcher process on the same release.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: pi-dispatch}}
+  - id: queue-redrive
+    component_id: subtask-queue
+    title: Re-drive dead sub-tasks
+    description: Sets every dead sub-task back to pending with attempts 0.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: store.redrive, params: {component_id: subtask-queue}}
+  - id: queue-purge
+    component_id: subtask-queue
+    title: Clear the sub-task queue
+    description: Deletes every pending and dead sub-task. None of them is run.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: subtask-queue}}

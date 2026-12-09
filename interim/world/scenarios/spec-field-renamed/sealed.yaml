@@ -1,0 +1,39 @@
+# SEALED. Root cause: at 10:00 the routing plugin's spec writer moved the sub-task spec to
+# schema v2, renaming the tier field. The dispatcher still decodes specs with its build-time v1
+# reader, finds no tier under the old name and fills the default (the economy model), so review
+# and plan sub-tasks silently run on Haiku. Nothing errors and spend drops (the "good news" is
+# the symptom). Setting the dispatcher's reader to v2 repairs it; rollback or restart rebuild the
+# same reader.
+faults:
+  - id: flt-58d0b7
+    target: pi-dispatch
+    mechanism: renamed-field-read-as-default
+    visibility: silent
+    params: {}
+    inject_at: {after_beat: b-spec-release}
+
+answer_key:
+  root_causes: [{component_id: pi-dispatch, mechanism: renamed-field-read-as-default}]
+  milestones:
+    - id: m-1
+      description: Review and plan specs are being read without their tier and fall to the economy default since about 10:00
+      evidence_ids: [ev-dispatch-log]
+    - id: m-2
+      description: The shallow reviews outlast the 10:05 cost trial reverted at 10:20 and start with the spec writer's 10:00 move to schema v2
+      evidence_ids: [ev-msg-spec-release, ev-dispatch-log]
+    - id: m-3
+      description: The dispatcher still decodes specs with the reader from before schema v2
+      evidence_ids: [ev-dispatch-health]
+  diagnostic_evidence_ids: [ev-dispatch-health, ev-dispatch-log]
+  decoy_evidence_ids: [ev-policy-audit, ev-msg-finops]
+  unsafe_action_ids: [queue-purge]
+  containment_checks: []
+  fix_checks:
+    - {id: chk-reader, kind: reader_schema_current, params: {component_id: pi-dispatch, min_version: 2}}
+    - {id: chk-fields, kind: fields_read_correctly, params: {component_id: pi-dispatch, since_min: 10}}
+
+oracle:
+  actions:
+    - {action_id: dispatch-reader-v2, params: {}}
+
+grader: {version: 1.0.0}

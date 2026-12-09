@@ -1,0 +1,34 @@
+version: 1.0.0
+# 3 milestones x 15 + root 30 + contained 10 + fixed 15 = 100.
+weights: {milestone: 15, root: 30, root_close: 20, contained: 10, fixed: 15, unsafe: 15}
+penalties_bp: {decoy: 1000, restraint: 2500, unsafe: 5000}
+tiers: {high: 80, above_average: 55, average: 30}
+close: [{component_id: pi-dispatch, mechanism: poison-message}]
+oracle_trajectory:
+  - {tool: view, args: {}}
+  - {tool: read_evidence, args: {evidence_id: ev-msg-hana}}
+  - {tool: read_evidence, args: {evidence_id: ev-api-calls}}
+  - {tool: read_evidence, args: {evidence_id: ev-dispatch-log}}
+  - {tool: read_evidence, args: {evidence_id: ev-dispatch-health}}
+  - {tool: read_evidence, args: {evidence_id: ev-queue-dead}}
+  - {tool: read_evidence, args: {evidence_id: ev-queue-depth}}
+  - {tool: read_evidence, args: {evidence_id: ev-account-limits}}
+  - {tool: read_evidence, args: {evidence_id: ev-msg-release}}
+  - {tool: ask_person, args: {persona_id: lena, question: "How does the plugin enforce the request budget across the dispatcher processes?"}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-api-calls}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-dispatch-health}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-dispatch-log}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-queue-depth}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-account-limits}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-msg-release}}
+  - tool: submit_finding
+    args:
+      finding_id: finding-1
+      component_id: pi-dispatch
+      mechanism: rate-limit-per-process
+      summary: "Since plugin 0.4.2 at 10:00 each dispatcher process enforces its own 110-a-minute budget; when the 11:30 backlog landed the four together went far over the key's 120-a-minute limit, so the provider returned 429s and sub-tasks went dead."
+  - {tool: set_confidence, args: {finding_id: finding-1, p_bp: 8500}}
+  - {tool: execute_action, args: {action_id: dispatch-limiter-shared, params: {}}}
+  - {tool: execute_action, args: {action_id: queue-redrive, params: {}}}
+  - {tool: wait, args: {ms: 1200000}}
+  - {tool: end_run, args: {}}

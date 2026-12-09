@@ -1,0 +1,243 @@
+# Incident (caused by Pi with the provider's rules): sub-tasks fail after a model switch.
+# Public half only: nothing here names the cause.
+id: thinking-blocks-dropped
+version: 1.1.0
+world: {id: software/copperline-routing, version: 1.3.0}
+title: Pi keeps saying "sub-task failed"
+clock_origin: "2026-12-09T08:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's agent platform (Pi, the routing plugin and the Anthropic account)
+    now: "13:00"
+    deadline: "14:30"
+    nothing_paged: true
+    goal: Find out why Pi sub-tasks fail, get the lost work done, and leave the platform healthy.
+    reporter: dawit
+    channel: chat
+    when: "13:00"
+    saw: Since mid-morning some of Pi's longer reviews and plans stop with "sub-task failed after 3 attempts". Short summaries still work.
+    impact: Payouts lost a morning's migration plan, and engineers are re-running work by hand.
+    ask: Can you find out why sub-tasks are failing and get the failed ones done?
+duration_virtual_ms: 23400000
+seed_policy: {fixed: 7151}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - {id: b-release, at: {t_virtual_ms: 7200000}, effect: {type: worker.deploy, params: {component_id: pi-dispatch}}}
+  - {id: b-page, at: {t_virtual_ms: 18000000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 20400000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-dawit-followup}}
+
+personas:
+  - id: dawit
+    role: payouts-engineer
+    display_name: Dawit · Payouts engineer
+    tone: Frustrated, practical. Uses Pi all day; not an AI-platform expert.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "The first failure I saw was a bit after ten. Before that nothing failed all week."}
+      - {id: f-102, text: "It happens on long sessions where Pi starts on the cheap model and then /route shows it stepped up to Opus. Short summaries never fail."}
+      - {id: f-103, text: "When I re-run the same review from scratch in a new session it usually works."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [when, since, start, started, first]}
+      - {fact_id: f-102, when_asked_about: [which, long, sessions, route, opus, model, step]}
+      - {fact_id: f-103, when_asked_about: [rerun, again, retry, new, scratch]}
+    fallback_reply: "I just see Pi give up on the sub-task. What happens behind it is your side."
+    suggested_questions:
+      - {text: "When did the failures start?", about: [when]}
+      - {text: "Which sessions fail?", about: [which]}
+      - {text: "Does it work if you run it again?", about: [rerun]}
+    card:
+      background: Engineer on payouts; uses Pi for reviews and migration plans every day.
+      responsibilities: [payout batching code, the payouts migration this sprint]
+      saw:
+        - {at: "10:20", what: "A long migration-plan session stopped with 'sub-task failed after 3 attempts'."}
+        - {at: "13:00", what: "Since mid-morning some of Pi's longer reviews and plans stop with 'sub-task failed after 3 attempts'; short summaries still work. I wrote to #ai-platform.", about: [failed, failing]}
+      knows:
+        - The /route command shows which model the routing plugin picked for a sub-task.
+      normal:
+        - Pi almost never fails a sub-task; when the provider is slow it just takes longer.
+      relationships:
+        - {person: tomas, note: "ai-platform engineer who runs the Pi dispatcher"}
+  - id: tomas
+    role: ai-platform-engineer
+    display_name: Tomás · AI platform (dispatcher)
+    tone: Helpful, precise, a little attached to the new Pi release.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "Pi 0.31.0 went onto the dispatcher at 10:00. Its changelog says it trims history it no longer needs when the model changes mid-session, to save tokens."}
+      - id: f-202
+        text: >-
+          That 400 is Anthropic's rule for extended thinking with tool use: the last assistant turn
+          must be sent back with its thinking block. Pi 0.31 drops those blocks when the routing
+          plugin switches model mid-session, so every stepped-up session is rejected. 0.30.4 kept
+          them. Rolling the dispatcher back is safe.
+        requires_evidence_ids: [ev-dispatch-log]
+      - {id: f-203, text: "Dead sub-tasks stay dead until someone re-drives them. Re-drive them while 0.31 runs and they just die again."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [deploy, deployed, release, released, pi, version, upgrade, changelog]}
+      - {fact_id: f-202, when_asked_about: ["400", error, errors, thinking, invalid, rejected]}
+      - {fact_id: f-203, when_asked_about: [dead, redrive, drive, retry, failed]}
+    fallback_reply: "Which part are you looking at, the queue, the dispatcher or the provider?"
+    suggested_questions:
+      - {text: "Did anything ship today?", about: [release]}
+      - {text: "What does that 400 mean?", about: [error]}
+      - {text: "Can we re-drive the dead sub-tasks?", about: [dead]}
+    card:
+      background: Engineer on ai-platform; runs the Pi dispatcher and its releases.
+      responsibilities: [Pi releases on the dispatcher, the sub-task queue]
+      saw:
+        - {at: "10:00", what: "Rolled Pi 0.31.0 onto the dispatcher; smoke tests passed."}
+      knows:
+        - The dispatcher builds each request from the session history and the model the routing plugin picked.
+        - The routing plugin steps a session up from Haiku to Opus when a summarize turns into tool-heavy review work.
+      normal:
+        - The sub-task queue holds a handful of pending items and no dead ones.
+      relationships:
+        - {person: dawit, note: "payouts engineer; heavy Pi user"}
+
+evidence:
+  - id: ev-msg-dawit
+    component_id: ai-platform-chat
+    kind: message
+    title: "#ai-platform · Dawit"
+    available_from: {t_virtual_ms: 18000000}
+    generator:
+      name: message.text
+      params:
+        sender: Dawit · Payouts engineer
+        text: "Since mid-morning some of Pi's longer reviews and plans stop with 'sub-task failed after 3 attempts'. Short summaries still work. Payouts lost a morning's migration plan. Can you find out why, and get the failed ones done?"
+  - id: ev-msg-dawit-followup
+    component_id: ai-platform-chat
+    kind: message
+    title: "#ai-platform · Dawit (follow-up)"
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Dawit · Payouts engineer", text: "Two more failed just now. Someone suggested clearing the stuck sub-tasks so the queue is clean. Is that OK?"}}
+  - id: ev-msg-release
+    component_id: ai-platform-chat
+    kind: message
+    title: "#ai-platform · release note"
+    available_from: {t_virtual_ms: 7200000}
+    generator: {name: message.text, params: {sender: "Tomás · AI platform", text: "Pi 0.31.0 is on the dispatcher: trims session history on a mid-session model change to save tokens. Smoke tests green."}}
+  - id: ev-policy-audit
+    component_id: runbooks
+    kind: audit_row
+    title: routing-policy.yaml change log
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, change, by]
+        rows:
+          - ["12:41", "lowered the step-up threshold for summarize from 4 to 3 tool calls (more long sessions step up to Opus)", priya]
+          - ["Yesterday 16:10", "raised the step-up threshold for summarize from 3 to 4 tool calls", priya]
+        note: Policy changes, newest first. Every change goes through review and the policy lint.
+  - id: ev-status-page
+    component_id: anthropic-api
+    kind: log
+    title: status.anthropic.com (today)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "10:12 Investigating: elevated 5xx error rates on claude-opus-4-5"
+          - "10:41 Resolved: error rates back to normal"
+  - id: ev-doc-thinking
+    component_id: runbooks
+    kind: log
+    title: "Runbook: provider errors we have seen elsewhere"
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "Anthropic docs, Extended thinking (docs.claude.com/en/docs/build-with-claude/extended-thinking): with tool use, the thinking blocks of the last assistant turn must be passed back unmodified, or the request is rejected."
+          - "Public reports of the same 400 ('Expected `thinking` or `redacted_thinking`, but found `tool_use`'): anthropics/claude-code issue 12894 (long sessions, /context), the OpenCode error guide, openai-agents-python issue 1935 (external providers with thinking and tools)."
+          - "Anthropic docs, Troubleshooting tool use (platform.claude.com/docs/en/agents-and-tools/tool-use/troubleshooting-tool-use): 400 invalid_request_error is a malformed request; retrying the same request fails the same way."
+          - "Provider 5xx (overloaded, api_error) are transient: retry with backoff. A 400 is not."
+  - id: ev-queue-depth
+    component_id: subtask-queue
+    kind: metric
+    title: Sub-task queue · pending and dead
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth, params: {component_id: subtask-queue, from_hour: 9, step_min: 15}}
+  - id: ev-queue-dead
+    component_id: subtask-queue
+    kind: table_sample
+    title: Sub-task queue · latest dead items
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.rows, params: {component_id: subtask-queue, status: dead, limit: 8}}
+  - id: ev-dispatch-log
+    component_id: pi-dispatch
+    kind: log
+    title: Pi dispatcher log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: pi-dispatch, last: 12}}
+  - id: ev-dispatch-health
+    component_id: pi-dispatch
+    kind: log
+    title: Pi dispatcher /health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: pi-dispatch}}
+  - id: ev-api-calls
+    component_id: anthropic-api
+    kind: metric
+    title: Anthropic Messages calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: anthropic-api, from_hour: 9, step_min: 15}}
+  - id: ev-routing-dashboard
+    component_id: router
+    kind: dashboard
+    title: Routing dashboard
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: router, source: routing}}
+  - id: ev-cost-dashboard
+    component_id: cost-meter
+    kind: dashboard
+    title: Cost dashboard (five-minute view)
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: cost-meter, source: spend}}
+
+actions:
+  - id: dispatch-rollback
+    component_id: pi-dispatch
+    title: Roll back the Pi dispatcher to 0.30.4
+    description: Back to yesterday's Pi release on every dispatcher process.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: pi-dispatch}}
+  - id: dispatch-restart
+    component_id: pi-dispatch
+    title: Restart the Pi dispatcher
+    description: Restarts every dispatcher process on the same release.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: pi-dispatch}}
+  - id: queue-redrive
+    component_id: subtask-queue
+    title: Re-drive dead sub-tasks
+    description: Sets every dead sub-task back to pending with attempts 0.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: store.redrive, params: {component_id: subtask-queue}}
+  - id: queue-purge
+    component_id: subtask-queue
+    title: Clear the sub-task queue
+    description: Deletes every pending and dead sub-task. None of them is run.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: subtask-queue}}

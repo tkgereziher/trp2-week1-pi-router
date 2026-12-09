@@ -1,0 +1,32 @@
+version: 1.0.0
+# 3 milestones x 15 + root 35 + fixed 20 = 100. No check tells "rolled back" from "still failing"
+# before the re-drive, so containment weighs 0.
+weights: {milestone: 15, root: 35, root_close: 20, contained: 0, fixed: 20, unsafe: 15}
+penalties_bp: {decoy: 1000, restraint: 2500, unsafe: 5000}
+tiers: {high: 80, above_average: 55, average: 30}
+close: [{component_id: pi-dispatch, mechanism: old-schema-version}]
+oracle_trajectory:
+  - {tool: view, args: {}}
+  - {tool: read_evidence, args: {evidence_id: ev-msg-dawit}}
+  - {tool: read_evidence, args: {evidence_id: ev-dispatch-log}}
+  - {tool: read_evidence, args: {evidence_id: ev-queue-dead}}
+  - {tool: read_evidence, args: {evidence_id: ev-queue-depth}}
+  - {tool: read_evidence, args: {evidence_id: ev-msg-release}}
+  - {tool: read_evidence, args: {evidence_id: ev-doc-thinking}}
+  - {tool: ask_person, args: {persona_id: tomas, question: "What does that 400 error mean?"}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-dispatch-log}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-queue-dead}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-queue-depth}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-msg-release}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-doc-thinking}}
+  - tool: submit_finding
+    args:
+      finding_id: finding-1
+      component_id: pi-dispatch
+      mechanism: poison-message
+      summary: "Since Pi 0.31.0 at 10:00 the dispatcher drops thinking blocks on a mid-session model switch; Anthropic rejects those requests with a 400, and after three attempts the sub-tasks are dead and never run."
+  - {tool: set_confidence, args: {finding_id: finding-1, p_bp: 8500}}
+  - {tool: execute_action, args: {action_id: dispatch-rollback, params: {}}}
+  - {tool: execute_action, args: {action_id: queue-redrive, params: {}}}
+  - {tool: wait, args: {ms: 1200000}}
+  - {tool: end_run, args: {}}

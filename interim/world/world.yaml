@@ -1,0 +1,268 @@
+# Copperline agent platform: a world v2 in the software domain (TRP2 Week 1 interim).
+# Healthy by design: no fault, no incident and no answer lives in this file. Incidents are the
+# scenarios under interim/world/scenarios/.
+id: software/copperline-routing
+version: 1.3.0
+domain: software
+title: Copperline agent platform
+description: |
+  **Copperline** is a fictional payments company (card acquiring and payouts for small merchants).
+  About forty engineers in payments-core, payouts and risk run **Pi**, a terminal coding agent, on
+  their daily work: reviewing pull requests against the ledger and settlement services, planning
+  migrations, and summarising long logs, tickets and incident threads. Each Pi session splits its
+  work into sub-tasks (`review`, `plan`, `summarize`) and sends them through the **routing plugin**
+  that the AI-platform team built this week.
+
+  ## How a sub-task flows
+
+  1. **Pi runners** (owner: each product team; platform support by ai-platform). Four long-lived
+     runner processes send about 24 sub-tasks a minute. About 30% are `review` or `plan`, the
+     rest `summarize`. A typical prompt is ~6,000 input tokens, of which ~70% is a stable prefix
+     (system prompt, tool definitions, repository context) that the provider's prompt cache can
+     reuse, plus ~500 output tokens.
+  2. **Routing plugin** (owner: ai-platform, *you*). A Pi extension that hooks model selection
+     before each request (doc: *Pi extensions*). It reads `routing-policy.yaml`, which holds a
+     per-path **floor**: `review` and `plan` must run on tier 3 (the premium model); everything
+     else starts at tier 1 (the economy model). A rule-based **decision engine** picks the tier,
+     a **fallback** rule steps one tier down on a 429 or 5xx but never below a path's floor, and
+     every decision is written as a **decision record** (path, tier chosen, rule that fired,
+     attempt). Engineers can inspect or override a choice with the `/route` command. The plugin
+     enforces the provider plan's request budget (120 requests a minute) across all runner
+     processes on the shared team key.
+  3. **Anthropic API** (owner: vendor; account owner ai-platform). One team key, three tiers:
+
+     | Tier | Model | Input | Output | Cache read | Cache write (5 min) |
+     |---|---|---|---|---|---|
+     | 3 premium | claude-opus-4-5 | $5.00 / MTok | $25 / MTok | 0.1x input | 1.25x input |
+     | 2 standard | claude-sonnet-4-5 | $3.00 / MTok | $15 / MTok | 0.1x input | 1.25x input |
+     | 1 economy | claude-haiku-4-5 | $1.00 / MTok | $5 / MTok | 0.1x input | 1.25x input |
+
+     The prompt cache matches on an exact prefix and lives 5 minutes by default (1 hour at a
+     higher write price); a change anywhere in the prefix is a miss (doc: *Prompt caching prices
+     A*). Limits are per key per minute (requests and tokens); over either is a 429. The account
+     answers in an API version chosen by a version header or, without one, the account default;
+     the usage object names its fields differently in each version (OpenAI-style
+     `prompt_tokens`/`cached_tokens`, doc: *Prompt caching prices B*; Anthropic-style
+     `input_tokens`/`cache_read_input_tokens`, doc: *Prompt caching prices A*).
+  4. **Cost meter** (owner: finops; read daily by the ai-platform lead). Reads every usage
+     record, prices it from the price sheet (cached input at 0.1x) and draws the **cost
+     dashboard**: spend today against the daily budget, spend in the last five minutes, and the
+     cached-input share. It reads cached tokens from one configured field name.
+
+  ## The request path
+
+  Pi does not call the provider from inside each engineer's terminal. Sessions put sub-tasks on
+  the **sub-task queue** (`review`, `plan`, `summarize`, typed by `task`); the **Pi dispatcher**
+  (Pi core with the routing plugin's model-selection hook, run as a worker pool by ai-platform)
+  takes each one, builds the request (the model the plugin chose, the session's messages, any
+  thinking blocks from earlier turns) and sends it to the **Anthropic Messages endpoint** with the
+  team key. A request the provider rejects is retried with linear backoff and goes dead after
+  three attempts. The dispatcher's `/health` page shows its release, its limiter scope and the
+  sub-task spec schema version it reads.
+
+  ## Where things are read
+
+  - **Routing dashboard** (router): the floor the plugin reads, tasks per tier, floor-path tasks
+    routed under their floor, provider 429s. Read by ai-platform on-call.
+  - **Runner dashboard** (Pi runners): tasks sent / ok / rate-limited / failed, and how many
+    review and plan answers came from the premium model. Read by team leads.
+  - **Provider status** (Anthropic): API version, ok / 429 / 5xx, latency, limits; and the
+    account's usage page.
+  - **Decision records** stream into a log and **traces** (one span per sub-task, tagged with
+    the tier) into the trace store; both are read in the trace viewer.
+  - **CI** runs the plugin's test suite and the policy-file lint on every merge to
+    `copperline/agent-platform`.
+  - **Runbooks** (the AI-platform wiki): the routing runbook, the policy-file schema, the
+    on-call rota.
+  - **#ai-platform** (chat): where engineers complain and releases are announced.
+
+  ## Who is paged
+
+  ai-platform on-call (one engineer a week) is paged for the routing plugin, the policy file and
+  the provider account. finops owns the cost meter and pages ai-platform when spend looks wrong.
+  Product teams own their Pi usage and report quality problems in #ai-platform. There is no
+  gateway between Pi and the provider: the plugin calls the Anthropic API directly with the
+  team key.
+
+  The **smart-routing** flag (feature-flag service) turns the routing plugin on per team; it is
+  fully rolled out. Its kill switch sends every team's sub-tasks to the premium model with no
+  routing at all.
+
+  ## Real-world basis
+
+  The platform follows how teams run coding agents against a hosted model API today, and its
+  failure surfaces are ones that have been documented or publicly reported:
+
+  - **Model routing in an agent harness:** Pi extensions can hook model selection per request
+    (doc: *Pi extensions*); switching model mid-session is a supported, common pattern.
+  - **Extended thinking with tool use:** Anthropic requires the last assistant turn's thinking
+    blocks to be sent back unmodified when tools are used
+    (docs.claude.com/en/docs/build-with-claude/extended-thinking). Harnesses that rewrite history
+    have hit the resulting 400 ("Expected `thinking` or `redacted_thinking`, but found
+    `tool_use`") in public reports: anthropics/claude-code issue 12894, the OpenCode error guide,
+    openai-agents-python issue 1935.
+  - **Rate limits:** limits are per organisation and tier, per minute, in requests and tokens; a
+    429 carries retry-after (docs.claude.com/en/api/rate-limits). Counting a budget per replica
+    instead of per key multiplies the real rate by the number of replicas (GitHub engineering,
+    "How we scaled the GitHub API with a sharded, replicated rate limiter in Redis", 2021).
+  - **Versioned message specs:** a reader that resolves fields by name fills a missing field with
+    its default (Apache Avro specification, Schema Resolution); a rename is safe only with an
+    alias on the reader side.
+  - **Observed in the team's own harness this week** (repository trp2-week1-pi-router, Pi 1.8.0
+    under Harbor 0.28.0, 2026-12-07):
+    - a model or effort change made from a Pi extension's `turn_start` takes effect on that same
+      turn's request (offline test, docs/experiments/midrun/FINDING.md); behaviour on Anthropic's
+      message threads was not covered and is checked in every run by comparing the decided and
+      served model;
+    - a provider answered every call with 503 "This model is currently experiencing high demand";
+      Pi retried three times, the router had no provider-error rule, and the run ended with
+      reward 0 at $0 (runs/monday-pi-flashlite-2 and -3);
+    - the router looked a tier up by model name alone; with two tiers on one model it would
+      silently have run at the wrong effort; caught by a regression test (commit f51c85d);
+    - the stay-versus-switch estimate priced new prompt tokens as plain input, while Anthropic
+      billed them as cache writes at 1.25x (runs/monday-pi-sonnet).
+  - **Prompt caching and prices:** exact-prefix caching, 0.1x cache reads, 1.25x 5-minute writes
+    (doc: *Prompt caching prices A*); OpenAI-style cached-token fields (doc: *Prompt caching
+    prices B*).
+components:
+  - id: pi-runners
+    use: software/task-runner@1.0.0
+    title: Pi runners (payments-core, payouts, risk)
+    props:
+      processes: 4
+      tasks_per_min: 6
+      floor_share_bp: 3000
+      input_tokens: 6000
+      cached_share_bp: 7000
+      output_tokens: 500
+      retry_copies: 0
+  - id: router
+    use: software/model-router@1.0.0
+    title: Routing plugin (policy, decision engine, fallbacks)
+    props:
+      premium_model: claude-opus-4-5
+      standard_model: claude-sonnet-4-5
+      economy_model: claude-haiku-4-5
+      api_key: copperline-team-key
+      default_tier: 1
+      floor_paths: [review, plan]
+      floor_tier: 3
+      policy_field: floor
+      plan_rpm: 120
+      processes: 4
+      budget_scope: shared
+      max_fallbacks: 1
+      fallback_respects_floor: true
+  - id: anthropic
+    use: software/llm-provider@1.0.0
+    title: Anthropic API (team key)
+    props:
+      premium_model: claude-opus-4-5
+      standard_model: claude-sonnet-4-5
+      economy_model: claude-haiku-4-5
+      premium_price: 500
+      standard_price: 300
+      economy_price: 100
+      output_price_multiple: 5
+      cached_price_bp: 1000
+      rpm_per_key: 120
+      tpm_per_key: 400000
+      base_latency_ms: 400
+      api_version: v1
+  - id: cost-meter
+    use: software/usage-meter@1.0.0
+    title: Cost meter and cost dashboard (finops)
+    props:
+      cached_field: cached_tokens
+      cached_price_bp: 1000
+      output_price_multiple: 5
+      daily_budget_minor: 60000
+  - id: routing-flag
+    use: software/feature-flag-service@1.0.0
+    title: smart-routing flag
+    props:
+      flag: smart-routing
+      target_bp: 10000
+      ramp_step_bp: 10000
+      ramp_every_min: 30
+      cache_ttl_min: 5
+  - id: subtask-queue
+    use: builtin/queue@1
+    title: Sub-task queue (Pi sessions to the dispatcher)
+    props:
+      team: ai-platform
+      stat: pending 3
+      layout: {col: 0, row: 2}
+      config: [[Producers, "Pi sessions (payments-core, payouts, risk)"], [Retry, "linear, 1 min x attempts"], [Dead after, 3 attempts]]
+      card:
+        purpose: Holds every sub-task a Pi session hands off until the dispatcher sends it.
+        owner: ai-platform
+        quirks: ["about 30% of sub-tasks are review or plan, the rest summarize", "a rejected sub-task is retried twice, then goes dead and stays dead until re-driven"]
+      rate_per_min: 24
+      first_id: 500000
+      max_attempts: 3
+      retry_after_min: 1
+      backoff: linear
+      mix: {task: {review: 1500, plan: 1500, summarize: 7000}}
+  - id: pi-dispatch
+    use: builtin/worker@1
+    title: Pi dispatcher (Pi core + routing plugin hook)
+    props:
+      team: ai-platform
+      stat: 4 processes
+      layout: {col: 1, row: 2}
+      config: [[Drains, subtask-queue], [Sends to, Anthropic Messages API], [Release, "Pi 0.30.4 + routing plugin 0.4.1"], [Limiter, "110 rpm on the shared team key (plan limit 120)"], [Max send rate, "400 a minute across processes"]]
+      card:
+        purpose: Builds each sub-task's request (model chosen by the routing plugin) and sends it to Anthropic.
+        owner: ai-platform
+        quirks: ["runs four processes on one team key", "reads sub-task specs at the schema version shown on /health"]
+      source: subtask-queue
+      target: anthropic-api
+      batch_per_min: 400
+  - id: anthropic-api
+    use: builtin/external_api@1
+    title: Anthropic Messages endpoint (team key)
+    props:
+      team: ai-platform
+      stat: 99.9% ok
+      layout: {col: 2, row: 2}
+      config: [[Endpoint, "POST /v1/messages"], [Credential, "secrets://anthropic/team-key"], [Plan limit, "120 requests a minute per key"]]
+      card:
+        purpose: The provider endpoint every Pi sub-task request goes to.
+        owner: vendor (account owner ai-platform)
+        quirks: ["limits are per key per minute; every process on the key shares them", "a 400 invalid_request_error is not retried by the provider; the dispatcher retries it"]
+      key_version: 1
+  - id: route-planner
+    use: builtin/service@1
+    title: Routing plugin spec writer (writes each sub-task's spec)
+    props:
+      team: ai-platform
+      stat: 24 specs/min
+      layout: {col: 0, row: 1}
+      config: [[Writes, "sub-task specs (subject subtask-spec) onto subtask-queue"], [Schema, "subtask-spec, versioned in the schema registry"], [Release, "routing plugin 0.4.1"]]
+      card:
+        purpose: The routing plugin's step that turns the policy decision into a sub-task spec (path, tier, budget) before the sub-task is queued.
+        owner: ai-platform
+        quirks: ["a spec schema change is released here first; the dispatcher reads specs with the reader version it was built with"]
+  - id: decision-records
+    use: builtin/message_log@1
+    title: Routing decision records
+    props: {partitions: 1, rate_per_min: 24, retention_hours: 168}
+  - id: traces
+    use: builtin/object_store@1
+    title: Trace store (one span per sub-task)
+  - id: ci
+    use: builtin/worker@1
+    title: CI (plugin tests and policy lint)
+  - id: runbooks
+    use: builtin/knowledge_base@1
+    title: AI-platform runbooks
+  - id: ai-platform-chat
+    use: builtin/chat@1
+    title: "#ai-platform"
+connectors:
+  - {id: runners-to-router, from: pi-runners.tasks_out, to: router.tasks_in, kind: query}
+  - {id: router-to-anthropic, from: router.requests_out, to: anthropic.requests_in, kind: query}
+  - {id: anthropic-to-router, from: anthropic.responses_out, to: router.responses_in, kind: query}
+  - {id: router-to-runners, from: router.results_out, to: pi-runners.results_in, kind: query}
+  - {id: anthropic-usage, from: anthropic.usage_out, to: cost-meter.usage_in, kind: stream}
