@@ -1,6 +1,7 @@
 # Week 1 TODO: The Routed Harness (revised brief)
 
-Interim: **submitted** Wed 2026-12-09 (commits `547369f`, `f4a07cf`, `363627c`).
+Interim: **submitted** Wed 2026-12-09 (commits `547369f`, `f4a07cf`, `363627c`). Interview 5/5. Written assessment: scores held
+provisional for missing realism citations and missing player-play evidence. Lesson for the final: every claim cites a file or a run.
 Final due **Sat 2026-12-12 20:00 UTC** (70%).
 Tick items as they land; each tick should point at the commit or file that proves it.
 Legend: `[x]` done · `[ ]` open · `[~]` in progress · 🔒 blocked (reason given)
@@ -45,7 +46,7 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 - [ ] `DESIGN.md` (≤2 pages): engines and interface, routing levels and context each receives, switch-cost model, what each switch loses, compaction, mid-run finding
 - [ ] `POLICY.md`: every rule matches the code (graded row by row)
 - [ ] `FAILURES.md`: every plugin failure seen, matched to PREDICTIONS.md scenarios
-- [ ] `CLAIMS.md` (each claim with confidence and file) and `KNOWN_GAPS.md` (incl. config C skipped; Python-only tuning against a held-out list of unknown languages)
+- [ ] `CLAIMS.md` (each claim with confidence and the file or run that proves it; no claim without evidence, per interim feedback) and `KNOWN_GAPS.md` (incl. config C skipped; Python-only tuning against a held-out list of unknown languages)
 - [ ] `MEMO.md` (one page, to the VP): recommendation first
 - [ ] README: one install command, one run command, versions, adapter, credits
 - [ ] Read the Best traces before the interview (5 drawn decisions: model, why, cost of staying)
