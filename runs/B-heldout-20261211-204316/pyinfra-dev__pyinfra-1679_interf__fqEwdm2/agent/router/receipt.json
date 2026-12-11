@@ -1,0 +1,26 @@
+{
+  "calls": 21,
+  "failed_calls": 0,
+  "switches": 0,
+  "subtasks": 0,
+  "model_mix": {
+    "openrouter/nvidia/nemotron-3.5-lightning:free": {
+      "calls": 21,
+      "costUsd": 0.0027592150000000006
+    }
+  },
+  "cost_usd": 0.002759,
+  "reference_cost_usd": 0.002759,
+  "actual_spend_usd": 0,
+  "failovers": 0,
+  "paced_seconds_total": 0,
+  "cache_hit_rate": 0.845562,
+  "est_cost_if_pinned_usd": 0.031816,
+  "est_cost_if_pinned_label": "ESTIMATE: same tokens and cache pattern repriced at google/gemini-3.5-flash-lite; a pinned run would take a different path",
+  "est_cost_at_reference_usd": 0.315254,
+  "reference_model": "anthropic/claude-opus-5-5",
+  "router_decide_ms_total": 18.418161,
+  "engine": "rules@1.0.0",
+  "policy_version": "3.0.0",
+  "routing_enabled": false
+}

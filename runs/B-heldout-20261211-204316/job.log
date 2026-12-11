@@ -1,0 +1,40 @@
+Inference credentials: 1 mappings across 2 trials
+pi / openrouter (2 trials): OPENROUTER_API_KEY → OPENROUTER_API_KEY; base URL=https://openrouter.ai/api/v1 (best guess; not injected); API format=Agent/SDK default (unknown)
+Skipping image OS validation for hb__1512c8c062012f25805d22a90ae87d49: docker inspect returned 1
+Running command: set -eu; NODE_HOME="$HOME/.local/node"; mkdir -p "$NODE_HOME" "$HOME/.nvm"; tar -xzf /tmp/node-dl/node-v22.21.0-linux-x64.tar.gz -C "$NODE_HOME" --strip-components=1; printf "%s\n" "export PATH=\"$NODE_HOME/bin:\$PATH\"" > "$HOME/.nvm/nvm.sh"; . "$HOME/.nvm/nvm.sh"; node --version; npm -v; npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.8.0; pi --version
+Command outputs captured
+Running command: mkdir -p "$HOME/.pi/agent/extensions/copperline-router" && cp -r /tmp/copperline-router-staging/. "$HOME/.pi/agent/extensions/copperline-router/" && mkdir -p "/tmp/harbor-pi-agent/extensions/copperline-router" && cp -r /tmp/copperline-router-staging/. "/tmp/harbor-pi-agent/extensions/copperline-router/" && . "$HOME/.nvm/nvm.sh" && node -e 'const fs=require('"'"'fs'"'"'),p=process.argv[1];let s={};try{s=JSON.parse(fs.readFileSync(p,'"'"'utf8'"'"'))}catch(e){}s.retry=Object.assign({},s.retry,{"enabled": true, "maxRetries": 8, "baseDelayMs": 4000, "maxAgentDelayMs": 60000});fs.mkdirSync(require('"'"'path'"'"').dirname(p),{recursive:true});fs.writeFileSync(p,JSON.stringify(s,null,2))' "$HOME/.pi/agent/settings.json" && . "$HOME/.nvm/nvm.sh" && node -e 'const fs=require('"'"'fs'"'"'),p=process.argv[1];let s={};try{s=JSON.parse(fs.readFileSync(p,'"'"'utf8'"'"'))}catch(e){}s.retry=Object.assign({},s.retry,{"enabled": true, "maxRetries": 8, "baseDelayMs": 4000, "maxAgentDelayMs": 60000});fs.mkdirSync(require('"'"'path'"'"').dirname(p),{recursive:true});fs.writeFileSync(p,JSON.stringify(s,null,2))' "/tmp/harbor-pi-agent/settings.json" && mkdir -p /logs/agent/router
+Command outputs captured
+Running command: pi_instruction_353d268d80f2486fabbdc06041e5068c="$PI_INSTRUCTION_353D268D80F2486FABBDC06041E5068C"; unset PI_INSTRUCTION_353D268D80F2486FABBDC06041E5068C; . ~/.nvm/nvm.sh; mkdir -p /logs/agent/pi/sessions && { status=$(exec 3>&1; { printf "%s" "$pi_instruction_353d268d80f2486fabbdc06041e5068c" | pi --print --mode json --session-dir /logs/agent/pi/sessions --provider openrouter --model nvidia/nemotron-3.5-lightning:free 3>&- 2>&1; echo "$?" >&3; } | node -e 'const fs = require("node:fs");
+const lines = require("node:readline").createInterface({
+    input: process.stdin, crlfDelay: Infinity,
+});
+lines.on("line", line => {
+    let type;
+    try { type = JSON.parse(line)?.type; } catch { /* plain-text diagnostic */ }
+    if (type !== "message_update" && type !== "tool_execution_update") {
+        fs.writeFileSync(1, line + "\n");
+    }
+});' 3>&- > /logs/agent/pi.txt) || status=$?; if [ "$status" != 0 ]; then tail -c 8192 /logs/agent/pi.txt >&2; exit "${status:-1}"; fi; }
+Command outputs captured
+Wrote Pi trajectory to runs\B-heldout-20261211-204316\pyinfra-dev__pyinfra-1679_interf__fqEwdm2\agent\trajectory.json
+Collecting main service artifacts
+Skipping image OS validation for hb__55fa1bb14bebe3a91cdcd46eae4152bd: docker inspect returned 1
+Running command: set -eu; NODE_HOME="$HOME/.local/node"; mkdir -p "$NODE_HOME" "$HOME/.nvm"; tar -xzf /tmp/node-dl/node-v22.21.0-linux-x64.tar.gz -C "$NODE_HOME" --strip-components=1; printf "%s\n" "export PATH=\"$NODE_HOME/bin:\$PATH\"" > "$HOME/.nvm/nvm.sh"; . "$HOME/.nvm/nvm.sh"; node --version; npm -v; npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.8.0; pi --version
+Command outputs captured
+Running command: mkdir -p "$HOME/.pi/agent/extensions/copperline-router" && cp -r /tmp/copperline-router-staging/. "$HOME/.pi/agent/extensions/copperline-router/" && mkdir -p "/tmp/harbor-pi-agent/extensions/copperline-router" && cp -r /tmp/copperline-router-staging/. "/tmp/harbor-pi-agent/extensions/copperline-router/" && . "$HOME/.nvm/nvm.sh" && node -e 'const fs=require('"'"'fs'"'"'),p=process.argv[1];let s={};try{s=JSON.parse(fs.readFileSync(p,'"'"'utf8'"'"'))}catch(e){}s.retry=Object.assign({},s.retry,{"enabled": true, "maxRetries": 8, "baseDelayMs": 4000, "maxAgentDelayMs": 60000});fs.mkdirSync(require('"'"'path'"'"').dirname(p),{recursive:true});fs.writeFileSync(p,JSON.stringify(s,null,2))' "$HOME/.pi/agent/settings.json" && . "$HOME/.nvm/nvm.sh" && node -e 'const fs=require('"'"'fs'"'"'),p=process.argv[1];let s={};try{s=JSON.parse(fs.readFileSync(p,'"'"'utf8'"'"'))}catch(e){}s.retry=Object.assign({},s.retry,{"enabled": true, "maxRetries": 8, "baseDelayMs": 4000, "maxAgentDelayMs": 60000});fs.mkdirSync(require('"'"'path'"'"').dirname(p),{recursive:true});fs.writeFileSync(p,JSON.stringify(s,null,2))' "/tmp/harbor-pi-agent/settings.json" && mkdir -p /logs/agent/router
+Command outputs captured
+Running command: pi_instruction_efe47ffca382454eba4496e1f61e5a92="$PI_INSTRUCTION_EFE47FFCA382454EBA4496E1F61E5A92"; unset PI_INSTRUCTION_EFE47FFCA382454EBA4496E1F61E5A92; . ~/.nvm/nvm.sh; mkdir -p /logs/agent/pi/sessions && { status=$(exec 3>&1; { printf "%s" "$pi_instruction_efe47ffca382454eba4496e1f61e5a92" | pi --print --mode json --session-dir /logs/agent/pi/sessions --provider openrouter --model nvidia/nemotron-3.5-lightning:free 3>&- 2>&1; echo "$?" >&3; } | node -e 'const fs = require("node:fs");
+const lines = require("node:readline").createInterface({
+    input: process.stdin, crlfDelay: Infinity,
+});
+lines.on("line", line => {
+    let type;
+    try { type = JSON.parse(line)?.type; } catch { /* plain-text diagnostic */ }
+    if (type !== "message_update" && type !== "tool_execution_update") {
+        fs.writeFileSync(1, line + "\n");
+    }
+});' 3>&- > /logs/agent/pi.txt) || status=$?; if [ "$status" != 0 ]; then tail -c 8192 /logs/agent/pi.txt >&2; exit "${status:-1}"; fi; }
+Command outputs captured
+Wrote Pi trajectory to runs\B-heldout-20261211-204316\nesquena__hermes-webui-330_inter__kYyUDiV\agent\trajectory.json
+Collecting main service artifacts
