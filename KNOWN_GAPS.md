@@ -33,5 +33,6 @@ What this submission does not show, and why. Each gap says what it costs the rea
 | Gap | Effect |
 |---|---|
 | Failover depends on Pi's error text: `errorKind` matches "429", "rate limit", "quota", "503", "overloaded", "unavailable", "high demand", "413", "too large" | A provider wording outside that list counts as "other" and does not trigger failover |
+| Failover fires after Pi has decided whether to retry. On an error Pi will not retry (any message mentioning "billing", such as Gemini's free-tier 429s), the run has already ended when the router switches (FAILURES.md F6) | Pacing prevents the per-minute 429s, so this did not end any held-out trial after the fix; a daily-quota 429 would still end the task |
 | Failover switches provider, never key: one key per provider | The tutors' guide also rotates keys. Extra keys do not add quota on either provider (Gemini counts per project, OpenRouter per account), so rotation would only spread the load |
 | The cache-lifetime and effort-change cache rules for Google and OpenRouter are assumptions (`effort_change_cache`) | Checked against reported cached tokens in traces where available (DESIGN.md); not confirmed by the providers |

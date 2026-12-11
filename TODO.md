@@ -45,17 +45,19 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 ## Friday 2026-12-11: held-out
 
 - [x] Program team's list committed unchanged as `HELDOUT.md` (+ `tasks/heldout.txt`). `copier-org__copier-2646` was also in the tuning set: removed from it before any tuning run (`tasks/TUNING.md`). 4 of 5 are `_interface` tasks, which tuning excluded → KNOWN_GAPS
-- [~] Held-out runs, max 20 turns per task for every config: A on all 5 (started 15:09 UTC); B tasks 1–2 today, 3–5 Saturday (`tasks/heldout-b-day*.txt`); Best (D) next; re-run infra failures
+- [x] Free-tier guardrails, same in every config: pacing 12 req/min and 225K input tokens/min on Gemini, 16 req/min on Nemotron; Pi retry budget 8 from 4 s; cap = 20 **successful** calls in the plugin (FAILURES.md F1–F5)
+- [x] **A held-out: 1/5** (copier passed), all 5 valid after re-running 3 token-limit failures, $0 actual, $0.40 reference per passed task (`c10e9ee`)
+- [ ] B on hermes-webui-330 + pyinfra-1679 and Best (D) on all 5: queued for 2026-12-12 00:05 UTC (OpenRouter reset); B's other 3 = not run (quota)
 - [ ] Commit `runs/` (A, B, Best: test result, reported usage, Best receipts) and `traces/` (Best decisions)
 
 ## Saturday 2026-12-12: FINAL due 20:00 UTC
 
 - [ ] `RESULTS.md`: one table, A / B / Best on the held-out ids: passed/total; cost per passed task split cached input / uncached input / output; cache hit rate; median latency per LLM call; wall-clock per task; switches. Say plainly where Best did worse than A
-- [ ] `DESIGN.md` (≤2 pages): engines and interface, routing levels and context each receives, switch-cost model, what each switch loses, compaction, mid-run finding
-- [ ] `POLICY.md`: every rule matches the code (graded row by row)
-- [ ] `FAILURES.md`: every plugin failure seen, matched to PREDICTIONS.md scenarios
+- [x] `DESIGN.md` (≤2 pages): engines and interface, routing levels and context each receives, switch-cost model, what each switch loses, compaction, mid-run finding
+- [x] `POLICY.md`: every rule matches the code (graded row by row)
+- [~] `FAILURES.md`: F1–F6 and predictions scored; B and Best sections after Saturday's runs
 - [ ] `CLAIMS.md` (each claim with confidence and the file or run that proves it; no claim without evidence, per interim feedback) and `KNOWN_GAPS.md` (incl. config C skipped; Python-only tuning against a held-out list of unknown languages)
 - [ ] `MEMO.md` (one page, to the VP): recommendation first
-- [ ] README: one install command, one run command, versions, adapter, credits
+- [x] README: one install command, one run command, versions, adapter, credits
 - [ ] Read the Best traces before the interview (5 drawn decisions: model, why, cost of staying)
 - [ ] Submit the repo link and final commit; interview with Parrot
