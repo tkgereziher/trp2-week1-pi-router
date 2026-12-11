@@ -28,22 +28,22 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 - [x] Receipts and traces report actual spend ($0 on `free_tier_providers`) next to reference cost at list price (`plugin/src/index.ts`)
 - [x] Provider failover (routing on only): 2 errors in a row (429/503) or one 413 → nearest tier on the other provider, failed model rests 300 s, `failover` event logged (`plugin/src/policy.ts`, tests 13–14)
 - [x] Adapter passes both providers' keys into routed trials at run time only, not into `runs/` (`harbor_agent/routed_pi.py`)
-- [ ] OpenRouter key in `.env` (user); then one real ~33K-token Pi request + a tool call on each model before any run
-- [ ] Gemini key's project confirmed free tier, no billing (user)
+- [x] OpenRouter key in `.env`; real-size probes passed on both models: Nemotron 37,746 tokens → `read_file` call, 5.1 s, $0; Gemini 3.6 Flash 43,688 tokens → `read_file`, 4.3 s (`runs/probes/`). OpenRouter key is free tier: **50 requests/day**; user chose to stay at 50/day (no credit purchase)
+- [x] Gemini key's project confirmed free tier, no billing (user, 2026-12-11)
 - [ ] KNOWN_GAPS: Monday's paid Sonnet smoke run ($0.0207) predates the $0 rule
 - [~] Fix switch-cost model: new tokens priced as cache writes where the provider charges a write premium (`plugin/src/cost.ts`, test 11). Still to do: re-check estimates against reported usage from the tuning runs
 - [x] Policy validation: missing or misspelled `step_up` / `step_down` / `no_switch` keys are rejected at load (`plugin/src/policy.ts`, test 12)
-- [~] Docker Desktop running (16 CPUs) but memory 8 GB; ≥16 GB needed for 2 trials at once
-- [ ] Pre-build tuning task images (no API cost)
-- [ ] Tuning runs (stay out of RESULTS.md): D and E on a handful of tuning tasks, plus A and B on the same tasks for reference
-- [ ] Results script: per-config figures from `runs/` and traces; flags "every call failed with a provider error" trials as infrastructure failures to re-run
+- [x] Docker memory 16 GB (`~/.wslconfig` memory=16GB; was 8GB), 16 CPUs
+- [-] Pre-build tuning task images: dropped (no tuning runs, see below)
+- [-] Tuning runs: **dropped**. OpenRouter's 50 requests/day cannot cover B on the held-out set and tuning too; held-out runs come first → KNOWN_GAPS
+- [x] Results script `scripts/results.py`: table from `runs/` + router traces; actual vs reference cost split cached/uncached/output; flags infra failures; reproduces Monday's receipt ($0.0207)
 - [ ] Trace merge: decision + usage + verifier outcome into one record per decision → `traces/`
-- [ ] Name the Best engine (rules or logreg) with the tuning evidence behind it
+- [x] Best = **D (rules engine)**. E's logreg weights are a hand-set prior that was never fitted (needs B failures on tuning tasks, unaffordable on the free quota); rules are readable in the policy file → DESIGN, KNOWN_GAPS
 
 ## Friday 2026-12-11: held-out
 
 - [x] Program team's list committed unchanged as `HELDOUT.md` (+ `tasks/heldout.txt`). `copier-org__copier-2646` was also in the tuning set: removed from it before any tuning run (`tasks/TUNING.md`). 4 of 5 are `_interface` tasks, which tuning excluded → KNOWN_GAPS
-- [ ] Run A, B and Best on every held-out id; re-run infrastructure failures
+- [~] Held-out runs, max 20 turns per task for every config: A on all 5 (started 15:09 UTC); B tasks 1–2 today, 3–5 Saturday (`tasks/heldout-b-day*.txt`); Best (D) next; re-run infra failures
 - [ ] Commit `runs/` (A, B, Best: test result, reported usage, Best receipts) and `traces/` (Best decisions)
 
 ## Saturday 2026-12-12: FINAL due 20:00 UTC
