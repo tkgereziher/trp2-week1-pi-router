@@ -32,10 +32,10 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 - [x] Adapter passes both providers' keys into routed trials at run time only, not into `runs/` (`harbor_agent/routed_pi.py`)
 - [x] OpenRouter key in `.env`; real-size probes passed on both models: Nemotron 37,746 tokens → `read_file` call, 5.1 s, $0; Gemini 3.6 Flash 43,688 tokens → `read_file`, 4.3 s (`runs/probes/`). OpenRouter key is free tier: **50 requests/day**; user chose to stay at 50/day (no credit purchase)
 - [x] Gemini key's project confirmed free tier, no billing (user, 2026-12-11)
-- [ ] KNOWN_GAPS: Monday's paid Sonnet smoke run ($0.0207) predates the $0 rule
-- [~] Fix switch-cost model: new tokens priced as cache writes where the provider charges a write premium (`plugin/src/cost.ts`, test 11). Still to do: re-check estimates against reported usage from the tuning runs
+- [x] KNOWN_GAPS: Monday's paid Sonnet smoke run ($0.0207) predates the $0 rule (KNOWN_GAPS.md, Cost)
+- [~] Fix switch-cost model: new tokens priced as cache writes where the provider charges a write premium (`plugin/src/cost.ts`, test 11). Still to do: re-check estimates against reported usage from **Best's held-out traces** (no tuning runs)
 - [x] Policy validation: missing or misspelled `step_up` / `step_down` / `no_switch` keys are rejected at load (`plugin/src/policy.ts`, test 12)
-- [x] Docker memory 16 GB (`~/.wslconfig` memory=16GB; was 8GB), 16 CPUs
+- [x] Docker memory 16 GB (`~/.wslconfig` memory=16GB; was 8GB), 16 CPUs. **Since 2026-12-11 17:00 UTC: new machine**, 7.3 GB RAM → Docker 6 GB + 8 GB swap, 12 CPUs, `N_CONCURRENT=1`
 - [-] Pre-build tuning task images: dropped (no tuning runs, see below)
 - [-] Tuning runs: **dropped**. OpenRouter's 50 requests/day cannot cover B on the held-out set and tuning too; held-out runs come first → KNOWN_GAPS
 - [x] Results script `scripts/results.py`: table from `runs/` + router traces; actual vs reference cost split cached/uncached/output; flags infra failures; reproduces Monday's receipt ($0.0207)
@@ -47,17 +47,23 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 - [x] Program team's list committed unchanged as `HELDOUT.md` (+ `tasks/heldout.txt`). `copier-org__copier-2646` was also in the tuning set: removed from it before any tuning run (`tasks/TUNING.md`). 4 of 5 are `_interface` tasks, which tuning excluded → KNOWN_GAPS
 - [x] Free-tier guardrails, same in every config: pacing 12 req/min and 225K input tokens/min on Gemini, 16 req/min on Nemotron; Pi retry budget 8 from 4 s; cap = 20 **successful** calls in the plugin (FAILURES.md F1–F5)
 - [x] **A held-out: 1/5** (copier passed), all 5 valid after re-running 3 token-limit failures, $0 actual, $0.40 reference per passed task (`c10e9ee`)
-- [ ] B on hermes-webui-330 + pyinfra-1679 and Best (D) on all 5: queued for 2026-12-12 00:05 UTC (OpenRouter reset); B's other 3 = not run (quota)
-- [ ] Commit `runs/` (A, B, Best: test result, reported usage, Best receipts) and `traces/` (Best decisions)
+- [x] **Moved to a new machine** (2026-12-11 ~17:00 UTC): repo cloned in place, `.venv` with Harbor 0.28.0, plugin rebuilt (identical to committed `dist` bar line endings), 16/16 tests pass, Node tarball sha256-checked, dry run of D on the held-out list OK, all 5 held-out base images pulled
+- [x] Two keys per provider in `.env` (one active, one commented); `scripts/run_config.sh` takes `ENV_FILE` so a job can use the second key without editing `.env` (`147634d`) → KNOWN_GAPS
+- [x] Decision rule for the memo committed **before** any B/Best held-out result (`7f84499`): pilot only if Best passes every task A passed and costs less per passed task
+- [x] **B held-out day 2: 0/2** (hermes-webui-330, pyinfra-1679): same tasks A failed, same three pyinfra tests; both valid, 20 good calls each, all on Nemotron, $0 actual (`a406482`)
+- [x] F8 found: the call cap holds at 20, but the plugin counts the aborted 21st turn (0 output tokens) as a good call. Earlier KNOWN_GAPS/CLAIMS wording ("one extra call gets through") corrected; `scripts/results.py` now leaves aborted turns out (A median latency 2.7 → 2.8 s; costs unchanged) (`30b9df2`). Plugin not changed, so B and Best run A's code
+- [x] Sensitive paths checked in all 5 task images: only ytmusicapi-909 has `auth/` dirs; no A or B tool call targeted them. Claim 2's held-out evidence waits on Best's ytmusicapi trace (`7f17be0`)
+- [~] **Overnight job running in this session** (scratchpad `overnight.sh`, started 18:32 UTC): from 00:05 UTC, B on copier-2646, fusesoc-776, ytmusicapi-909, then Best (D) on all 5; one task per job; picks the OpenRouter key with more requests left; skips a B task under 22 left; re-runs an infra failure once. Needs VS Code open and the PC awake
+- [~] Commit `runs/` (A done `c10e9ee`; B day 2 done `a406482`; B's last 3 and Best after the overnight job) and `traces/` (Best decisions)
 
 ## Saturday 2026-12-12: FINAL due 20:00 UTC
 
-- [ ] `RESULTS.md`: one table, A / B / Best on the held-out ids: passed/total; cost per passed task split cached input / uncached input / output; cache hit rate; median latency per LLM call; wall-clock per task; switches. Say plainly where Best did worse than A
+- [~] `RESULTS.md` (draft `7f84499`, A filled, B/Best ⏳): one table, A / B / Best on the held-out ids: passed/total; cost per passed task split cached input / uncached input / output; cache hit rate; median latency per LLM call; wall-clock per task; switches. Say plainly where Best did worse than A
 - [x] `DESIGN.md` (≤2 pages): engines and interface, routing levels and context each receives, switch-cost model, what each switch loses, compaction, mid-run finding
 - [x] `POLICY.md`: every rule matches the code (graded row by row)
-- [~] `FAILURES.md`: F1–F6 and predictions scored; B and Best sections after Saturday's runs
-- [ ] `CLAIMS.md` (each claim with confidence and the file or run that proves it; no claim without evidence, per interim feedback) and `KNOWN_GAPS.md` (incl. config C skipped; Python-only tuning against a held-out list of unknown languages)
-- [ ] `MEMO.md` (one page, to the VP): recommendation first
+- [~] `FAILURES.md`: F1–F8 and predictions scored; per-task table with A and B day 2 filled (`30b9df2`); B's last 3 and Best after the overnight job
+- [~] `CLAIMS.md` (draft `7f84499`, 19 claims, ⏳ ones wait on Best) (each claim with confidence and the file or run that proves it; no claim without evidence, per interim feedback) and `KNOWN_GAPS.md` (incl. config C skipped; Python-only tuning against a held-out list of unknown languages)
+- [~] `MEMO.md` (one page, to the VP): recommendation first. Draft with the pre-committed decision rule (`7f84499`); fill figures and the recommendation the rule gives
 - [x] README: one install command, one run command, versions, adapter, credits
 - [ ] Read the Best traces before the interview (5 drawn decisions: model, why, cost of staying)
 - [ ] Submit the repo link and final commit; interview with Parrot
