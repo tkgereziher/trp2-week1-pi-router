@@ -7425,6 +7425,17 @@ function round6(x) {
 // src/policy.ts
 var import_yaml = __toESM(require_dist(), 1);
 import { readFileSync } from "node:fs";
+function tokenPaceDelayMs(sent, limit, nextTokens, now) {
+  if (!limit || limit <= 0) return 0;
+  const recent = sent.filter(([t]) => now - t < 6e4).sort((a, b) => a[0] - b[0]);
+  let total = recent.reduce((a, [, n]) => a + n, 0) + nextTokens;
+  if (total <= limit) return 0;
+  for (const [t, n] of recent) {
+    total -= n;
+    if (total <= limit) return t + 6e4 - now + 250;
+  }
+  return 60250;
+}
 function paceDelayMs(sent, limit, now) {
   if (!limit || limit <= 0) return 0;
   const recent = sent.filter((t) => now - t < 6e4).sort((a, b) => a - b);
@@ -7927,18 +7938,23 @@ function router(pi) {
   const isFree = (model) => (policy.free_tier_providers ?? []).includes(splitModel(model).provider);
   const sentAt = {};
   let pacedMsTotal = 0;
-  async function pace(model, turn) {
+  const tokensAt = {};
+  async function pace(model, turn, nextTokens) {
     const limit = policy.rate_limits_per_minute?.[model];
+    const tlimit = policy.input_tokens_per_minute?.[model];
     const list = sentAt[model] ??= [];
-    const wait = paceDelayMs(list, limit, Date.now());
+    const tlist = tokensAt[model] ??= [];
+    const wait = Math.max(paceDelayMs(list, limit, Date.now()), tokenPaceDelayMs(tlist, tlimit, nextTokens, Date.now()));
     if (wait > 0) {
-      trace.write("event", { event: "paced", model, wait_ms: Math.round(wait), limit_per_minute: limit, turn });
+      trace.write("event", { event: "paced", model, wait_ms: Math.round(wait), limit_per_minute: limit, input_tokens_per_minute: tlimit, next_tokens: nextTokens, turn });
       pacedMsTotal += wait;
       await new Promise((r) => setTimeout(r, wait));
     }
     const now = Date.now();
     list.push(now);
+    tlist.push([now, nextTokens]);
     while (list.length && now - list[0] > 12e4) list.shift();
+    while (tlist.length && now - tlist[0][0] > 12e4) tlist.shift();
   }
   const prices = (ctx, model) => {
     const { provider, id } = splitModel(model);
@@ -8117,7 +8133,8 @@ You have a hard budget of ${maxCalls} model turns. Complete the task and provide
     });
     recent.push({ ts: (/* @__PURE__ */ new Date()).toISOString(), turn: e.turnIndex, text: d.explanation, rule: d.rule });
     if (recent.length > 50) recent.shift();
-    await pace(modelKey(ctx.model), e.turnIndex);
+    const nextTokens = ctx.getContextUsage()?.tokens ?? lastPrefix;
+    await pace(modelKey(ctx.model), e.turnIndex, nextTokens || lastPrefix);
     pendingDecision = { id, estimate, decidedModel: d.tier.model, startedAt: now };
   });
   pi.on("message_end", async (e, ctx) => {
@@ -8148,6 +8165,7 @@ You have a hard budget of ${maxCalls} model turns. Complete the task and provide
       return;
     }
     (sentAt[served] ??= []).push(Date.now());
+    (tokensAt[served] ??= []).push([Date.now(), lastPrefix]);
     const kind = errorKind(String(m.errorMessage ?? ""));
     errorsInARow[served] = (errorsInARow[served] ?? 0) + 1;
     const { after, cooldownMs } = failoverCfg();

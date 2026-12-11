@@ -47,6 +47,23 @@ export interface Policy {
   failover?: { after_errors: number; cooldown_seconds: number };
   /** Requests per rolling minute allowed per model (free-tier limits). Applies with routing on AND off. */
   rate_limits_per_minute?: Record<string, number>;
+  /** Input tokens per rolling minute allowed per model (free-tier token limits). Applies in every configuration. */
+  input_tokens_per_minute?: Record<string, number>;
+}
+
+/** How long to wait (ms) so that the input tokens sent to a model in any rolling 60 s window,
+ *  plus the next request's `nextTokens`, stay within `limit`. `sent` holds [time ms, tokens]. */
+export function tokenPaceDelayMs(sent: Array<[number, number]>, limit: number | undefined, nextTokens: number, now: number): number {
+  if (!limit || limit <= 0) return 0;
+  const recent = sent.filter(([t]) => now - t < 60_000).sort((a, b) => a[0] - b[0]);
+  let total = recent.reduce((a, [, n]) => a + n, 0) + nextTokens;
+  if (total <= limit) return 0;
+  // drop the oldest entries until the rest fits; wait until the last dropped one leaves the window
+  for (const [t, n] of recent) {
+    total -= n;
+    if (total <= limit) return t + 60_000 - now + 250;
+  }
+  return 60_250; // the next request alone is over the limit: wait out a full window
 }
 
 /** How long to wait (ms) before the next request to a model so that at most `limit`

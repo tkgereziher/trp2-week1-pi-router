@@ -150,6 +150,14 @@ rate_limits_per_minute:
   "google/gemini-3.5-flash-lite": 12
   "openrouter/nvidia/nemotron-3.5-lightning:free": 16
 
+# Input tokens per rolling minute per model. Gemini's free tier also caps input
+# tokens at 250,000 per minute (429 on 2026-12-11, quotaId
+# GenerateContentInputTokensPerModelPerMinute-FreeTier). Pi resends the whole
+# conversation (40-60K tokens) on every call, so 12 calls a minute would send ~600K.
+# That 429 also mentions billing, so Pi ends the task. Kept 10% under the limit.
+input_tokens_per_minute:
+  "google/gemini-3.5-flash-lite": 225000
+
 # Reference model for "what this would cost Copperline today", used to
 # reprice every result as a labelled estimate.
 reference_model: anthropic/claude-opus-5-5

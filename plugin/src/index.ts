@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
 import { actualCostUsd, estimateSwitch } from "./cost.js";
-import { decide, errorKind, failoverTarget, loadPolicy, paceDelayMs, pinnedTier, tierIndex, type Policy } from "./policy.js";
+import { decide, errorKind, failoverTarget, loadPolicy, paceDelayMs, pinnedTier, tierIndex, tokenPaceDelayMs, type Policy } from "./policy.js";
 import { SignalTracker } from "./signals.js";
 import { TraceWriter } from "./trace.js";
 import { rulesEngine } from "./engines/rules.js";
@@ -102,18 +102,24 @@ export default function router(pi: ExtensionAPI) {
   // Request pacing: times of recent requests per model (turn starts and failed attempts Pi retries).
   const sentAt: Record<string, number[]> = {};
   let pacedMsTotal = 0;
-  async function pace(model: string, turn: number): Promise<void> {
+  // Input tokens sent per model: [time, tokens]. Every attempt resends the whole prompt.
+  const tokensAt: Record<string, Array<[number, number]>> = {};
+  async function pace(model: string, turn: number, nextTokens: number): Promise<void> {
     const limit = policy.rate_limits_per_minute?.[model];
+    const tlimit = policy.input_tokens_per_minute?.[model];
     const list = (sentAt[model] ??= []);
-    const wait = paceDelayMs(list, limit, Date.now());
+    const tlist = (tokensAt[model] ??= []);
+    const wait = Math.max(paceDelayMs(list, limit, Date.now()), tokenPaceDelayMs(tlist, tlimit, nextTokens, Date.now()));
     if (wait > 0) {
-      trace.write("event", { event: "paced", model, wait_ms: Math.round(wait), limit_per_minute: limit, turn });
+      trace.write("event", { event: "paced", model, wait_ms: Math.round(wait), limit_per_minute: limit, input_tokens_per_minute: tlimit, next_tokens: nextTokens, turn });
       pacedMsTotal += wait;
       await new Promise((r) => setTimeout(r, wait));
     }
     const now = Date.now();
     list.push(now);
+    tlist.push([now, nextTokens]);
     while (list.length && now - list[0] > 120_000) list.shift();
+    while (tlist.length && now - tlist[0][0] > 120_000) tlist.shift();
   }
 
   const prices = (ctx: ExtensionContext, model: string): Prices => {
@@ -307,7 +313,9 @@ export default function router(pi: ExtensionAPI) {
     });
     recent.push({ ts: new Date().toISOString(), turn: e.turnIndex, text: d.explanation, rule: d.rule });
     if (recent.length > 50) recent.shift();
-    await pace(modelKey(ctx.model), e.turnIndex);
+    // Next request's input size: the context Pi will send (its own count), else the last prompt seen.
+    const nextTokens = ctx.getContextUsage()?.tokens ?? lastPrefix;
+    await pace(modelKey(ctx.model), e.turnIndex, nextTokens || lastPrefix);
     pendingDecision = { id, estimate, decidedModel: d.tier.model, startedAt: now };
   });
 
@@ -341,6 +349,7 @@ export default function router(pi: ExtensionAPI) {
       return;
     }
     (sentAt[served] ??= []).push(Date.now());
+    (tokensAt[served] ??= []).push([Date.now(), lastPrefix]);
     // Pi retries the call itself (3 tries, backoff from 2 s). Switching the model here makes its
     // next try go to the other provider. 413 (request too big) never helps to retry: fail over at once.
     const kind = errorKind(String(m.errorMessage ?? ""));

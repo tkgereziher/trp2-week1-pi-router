@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { callCostUsd, estimateSwitch, isWarm } from "../src/cost.js";
-import { decide, errorKind, failoverTarget, floorFor, globToRegExp, loadPolicy, paceDelayMs, validatePolicy, type DecideInput, type Policy } from "../src/policy.js";
+import { decide, errorKind, failoverTarget, floorFor, globToRegExp, loadPolicy, paceDelayMs, tokenPaceDelayMs, validatePolicy, type DecideInput, type Policy } from "../src/policy.js";
 import { rulesEngine } from "../src/engines/rules.js";
 import { makeLogRegEngine } from "../src/engines/logreg.js";
 import { SignalTracker, exitCodeOf } from "../src/signals.js";
@@ -181,4 +181,16 @@ test("pacing keeps at most N requests in any rolling minute", () => {
   assert.equal(paceDelayMs([now - 70_000, now - 65_000, now - 3_000], 1, now), 57_250);
   assert.equal(paceDelayMs([now - 1], undefined, now), 0);
   assert.equal(policy.rate_limits_per_minute?.["google/gemini-3.5-flash-lite"], 12);
+});
+
+test("token pacing keeps input tokens per rolling minute under the limit", () => {
+  const now = 100_000;
+  assert.equal(tokenPaceDelayMs([], 225_000, 50_000, now), 0);
+  // 200K already sent in the window: a 50K request must wait until the oldest 60K leaves
+  const sent: Array<[number, number]> = [[now - 50_000, 60_000], [now - 30_000, 70_000], [now - 10_000, 70_000]];
+  assert.equal(tokenPaceDelayMs(sent, 225_000, 50_000, now), 10_250);
+  assert.equal(tokenPaceDelayMs(sent, 225_000, 20_000, now), 0);
+  // a single request bigger than the limit waits a full window
+  assert.equal(tokenPaceDelayMs([], 100, 500, now), 60_250);
+  assert.equal(policy.input_tokens_per_minute?.["google/gemini-3.5-flash-lite"], 225_000);
 });
