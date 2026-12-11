@@ -31,3 +31,10 @@ Policy v3.0.0 moved A to Gemini 3.5 Flash-Lite (free tier reported at 15/min, 50
 Gemini 3.5 Flash-Lite in a row, and Pi 1.8.0's default retry budget (3 tries, 2/4/8 s) ran out. Stopped
 by hand. Fix: the adapter sets the same larger retry budget for every configuration (8 retries, from 4 s,
 capped at 60 s), merged into Pi's settings.json (`harbor_agent/routed_pi.py`).
+
+## A, policy v3.0.0, second attempt (12:47 UTC)
+
+`A-heldout-20261211-1547*`: copier-2646 stopped at 21 attempts: 13 good calls and 8 failed with 503s.
+Harbor's `max_turns` extension counts every turn, including failed attempts, so provider outages used
+up the task's budget. Fix: the cap moved into the router plugin (`PI_ROUTER_MAX_CALLS`), counting only
+calls that returned a model response, in every configuration.

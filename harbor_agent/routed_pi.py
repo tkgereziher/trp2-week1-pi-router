@@ -51,6 +51,10 @@ class RoutedPiOptions(PiOptions):
         default="route", description="route = routing on (D/E); pinned = plugin loaded, routing off (A/B)."
     )
     router_run_id: str | None = Field(default=None, description="Trace run id; defaults to the trial name.")
+    router_max_calls: int | None = Field(
+        default=None,
+        description="Cap on successful model calls per task (provider errors and retries do not count).",
+    )
 
 
 class RoutedPi(Pi):
@@ -126,6 +130,8 @@ class RoutedPi(Pi):
             "PI_ROUTER_TASK_ID": task_id,
             "PI_VERSION": self._version or "unknown",
         }
+        if self.options.router_max_calls:
+            runtime["PI_ROUTER_MAX_CALLS"] = str(self.options.router_max_calls)
         await environment.exec(command=f"mkdir -p {STAGING} && chmod 777 {STAGING}", user="root")
         await environment.upload_file(PLUGIN_JS, f"{STAGING}/index.js")
         await environment.upload_file(POLICY, f"{STAGING}/router-policy.yaml")

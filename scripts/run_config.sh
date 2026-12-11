@@ -55,9 +55,10 @@ if [[ "$AGENT" == harbor_agent.* ]]; then
   [ -f cache/node-v22.21.0-linux-x64.tar.gz ] || { echo "Fetch Node first: scripts/fetch_node.sh" >&2; exit 2; }
   AGENT_ARGS+=(--ak "version=$PI_VERSION" --ak "router_mode=$ROUTER_MODE" --ak "router_engine=$ROUTER_ENGINE")
 fi
-# MAX_TURNS caps model calls per task (Pi's max_turns). Held-out runs use the same cap for
-# every config (20) because OpenRouter's free tier allows 50 requests a day (see HELDOUT.md).
-[ -n "${MAX_TURNS:-}" ] && AGENT_ARGS+=(--ak "max_turns=$MAX_TURNS")
+# MAX_TURNS caps SUCCESSFUL model calls per task, enforced by the router plugin (provider errors
+# and Pi's retries do not count; Harbor's own max_turns counted them). Held-out runs use the same cap
+# for every config (20) because OpenRouter's free tier allows 50 requests a day (see KNOWN_GAPS.md).
+[ -n "${MAX_TURNS:-}" ] && AGENT_ARGS+=(--ak "router_max_calls=$MAX_TURNS")
 
 JOB="$CONFIG-$LABEL-$(date +%Y%m%d-%H%M%S)"
 EXTRA=()

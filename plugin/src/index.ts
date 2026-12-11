@@ -228,8 +228,16 @@ export default function router(pi: ExtensionAPI) {
     });
   });
 
+  // Call cap (PI_ROUTER_MAX_CALLS): counts only calls that returned a model response, so provider
+  // errors and Pi's retries never use up the task's budget. Same rule in every configuration.
+  const maxCalls = Number(process.env.PI_ROUTER_MAX_CALLS ?? 0) || 0;
+  const goodCalls = () => calls.filter((c) => !c.failed && c.latencyMs >= 0).length;
+
   pi.on("before_agent_start", async (e) => {
     if (e.messageType === "user" && !taskText) taskText = e.prompt;
+    if (maxCalls > 0) {
+      return { systemPrompt: `${(e as any).systemPrompt}\n\nYou have a hard budget of ${maxCalls} model turns. Complete the task and provide your final answer within that budget.` } as any;
+    }
   });
 
   pi.on("turn_start", async (e, ctx) => {
@@ -358,8 +366,12 @@ export default function router(pi: ExtensionAPI) {
 
   pi.on("tool_execution_start", async (e) => signals.onToolStart(e.toolCallId, e.toolName, e.args));
   pi.on("tool_execution_end", async (e) => signals.onToolEnd(e.toolCallId, e.toolName, e.isError, e.result));
-  pi.on("turn_end", async () => {
+  pi.on("turn_end", async (_e, ctx) => {
     signals.onTurnEnd();
+    if (maxCalls > 0 && goodCalls() >= maxCalls) {
+      trace.write("event", { event: "call_cap", max_calls: maxCalls, good_calls: goodCalls(), failed_calls: calls.filter((c) => c.failed).length });
+      ctx.abort();
+    }
   });
 
   // Compaction rewrites the prefix: every model's cache is gone. This is also a cheap moment to switch.

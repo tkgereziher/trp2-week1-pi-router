@@ -8045,8 +8045,15 @@ function router(pi) {
       pi_version: process.env.PI_VERSION ?? null
     });
   });
+  const maxCalls = Number(process.env.PI_ROUTER_MAX_CALLS ?? 0) || 0;
+  const goodCalls = () => calls.filter((c) => !c.failed && c.latencyMs >= 0).length;
   pi.on("before_agent_start", async (e) => {
     if (e.messageType === "user" && !taskText) taskText = e.prompt;
+    if (maxCalls > 0) {
+      return { systemPrompt: `${e.systemPrompt}
+
+You have a hard budget of ${maxCalls} model turns. Complete the task and provide your final answer within that budget.` };
+    }
   });
   pi.on("turn_start", async (e, ctx) => {
     const t0 = performance.now();
@@ -8163,8 +8170,12 @@ function router(pi) {
   });
   pi.on("tool_execution_start", async (e) => signals.onToolStart(e.toolCallId, e.toolName, e.args));
   pi.on("tool_execution_end", async (e) => signals.onToolEnd(e.toolCallId, e.toolName, e.isError, e.result));
-  pi.on("turn_end", async () => {
+  pi.on("turn_end", async (_e, ctx) => {
     signals.onTurnEnd();
+    if (maxCalls > 0 && goodCalls() >= maxCalls) {
+      trace.write("event", { event: "call_cap", max_calls: maxCalls, good_calls: goodCalls(), failed_calls: calls.filter((c) => c.failed).length });
+      ctx.abort();
+    }
   });
   pi.on("session_compact", async (e, ctx) => {
     const now = Date.now();

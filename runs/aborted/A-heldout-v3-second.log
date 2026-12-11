@@ -1,0 +1,4 @@
+Config A: Pi pinned to Gemini 3.5 Flash-Lite (default effort)
+  tasks: tasks/heldout.txt (5 tasks) x 1 sample(s)   job: runs/A-heldout-20261211-154738
+  plugin: a42a11b 
+15:48:12 - LiteLLM:WARNING: get_model_cost_map.py:448 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: error fetching https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: upstream request timed out: deadline has elapsed. Falling back to local backup.
