@@ -33,13 +33,13 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 - [x] OpenRouter key in `.env`; real-size probes passed on both models: Nemotron 37,746 tokens → `read_file` call, 5.1 s, $0; Gemini 3.6 Flash 43,688 tokens → `read_file`, 4.3 s (`runs/probes/`). OpenRouter key is free tier: **50 requests/day**; user chose to stay at 50/day (no credit purchase)
 - [x] Gemini key's project confirmed free tier, no billing (user, 2026-12-11)
 - [x] KNOWN_GAPS: Monday's paid Sonnet smoke run ($0.0207) predates the $0 rule (KNOWN_GAPS.md, Cost)
-- [~] Fix switch-cost model: new tokens priced as cache writes where the provider charges a write premium (`plugin/src/cost.ts`, test 11). Still to do: re-check estimates against reported usage from **Best's held-out traces** (no tuning runs)
+- [~] Fix switch-cost model: new tokens priced as cache writes where the provider charges a write premium (`plugin/src/cost.ts`, test 11). Checked on A and B (`traces/*/summary.json`): **F9**, the estimate misses cache state: Nemotron treated as always cold (no `openrouter` lifetime in the policy) though OpenRouter cached on 34 of 40 calls (actual 0.27× estimate); Gemini predicted warm on small prompts it did not cache (actual 1.5× estimate). Policy deliberately **not** changed before Best (would tune on held-out). Still to do: Best's figures from `traces/D/summary.json`
 - [x] Policy validation: missing or misspelled `step_up` / `step_down` / `no_switch` keys are rejected at load (`plugin/src/policy.ts`, test 12)
 - [x] Docker memory 16 GB (`~/.wslconfig` memory=16GB; was 8GB), 16 CPUs. **Since 2026-12-11 17:00 UTC: new machine**, 7.3 GB RAM → Docker 6 GB + 8 GB swap, 12 CPUs, `N_CONCURRENT=1`
 - [-] Pre-build tuning task images: dropped (no tuning runs, see below)
 - [-] Tuning runs: **dropped**. OpenRouter's 50 requests/day cannot cover B on the held-out set and tuning too; held-out runs come first → KNOWN_GAPS
 - [x] Results script `scripts/results.py`: table from `runs/` + router traces; actual vs reference cost split cached/uncached/output; flags infra failures; reproduces Monday's receipt ($0.0207)
-- [ ] Trace merge: decision + usage + verifier outcome into one record per decision → `traces/`
+- [~] Trace merge: decision + usage + verifier outcome into one record per decision → `traces/` (`0b3dec2`). `scripts/merge_traces.py` adds `estimate_check` (estimate vs reported cost and cached tokens), flags the scored trial (same rule as `results.py`), writes `summary.json` per config; `traces/README.md` documents every field. Done for A and B day 2; **still to do: `traces/D/` (Best) and B's last 3 after the overnight job**
 - [x] Best = **D (rules engine)**. E's logreg weights are a hand-set prior that was never fitted (needs B failures on tuning tasks, unaffordable on the free quota); rules are readable in the policy file → DESIGN, KNOWN_GAPS
 
 ## Friday 2026-12-11: held-out
@@ -53,6 +53,7 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 - [x] **B held-out day 2: 0/2** (hermes-webui-330, pyinfra-1679): same tasks A failed, same three pyinfra tests; both valid, 20 good calls each, all on Nemotron, $0 actual (`a406482`)
 - [x] F8 found: the call cap holds at 20, but the plugin counts the aborted 21st turn (0 output tokens) as a good call. Earlier KNOWN_GAPS/CLAIMS wording ("one extra call gets through") corrected; `scripts/results.py` now leaves aborted turns out (A median latency 2.7 → 2.8 s; costs unchanged) (`30b9df2`). Plugin not changed, so B and Best run A's code
 - [x] Sensitive paths checked in all 5 task images: only ytmusicapi-909 has `auth/` dirs; no A or B tool call targeted them. Claim 2's held-out evidence waits on Best's ytmusicapi trace (`7f17be0`)
+- [x] Trace merge and cost-model check on the baselines (`0b3dec2`): F9 added to FAILURES, KNOWN_GAPS and CLAIMS 9
 - [~] **Overnight job running in this session** (scratchpad `overnight.sh`, started 18:32 UTC): from 00:05 UTC, B on copier-2646, fusesoc-776, ytmusicapi-909, then Best (D) on all 5; one task per job; picks the OpenRouter key with more requests left; skips a B task under 22 left; re-runs an infra failure once. Needs VS Code open and the PC awake
 - [~] Commit `runs/` (A done `c10e9ee`; B day 2 done `a406482`; B's last 3 and Best after the overnight job) and `traces/` (Best decisions)
 
@@ -65,5 +66,5 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 - [~] `CLAIMS.md` (draft `7f84499`, 19 claims, ⏳ ones wait on Best) (each claim with confidence and the file or run that proves it; no claim without evidence, per interim feedback) and `KNOWN_GAPS.md` (incl. config C skipped; Python-only tuning against a held-out list of unknown languages)
 - [~] `MEMO.md` (one page, to the VP): recommendation first. Draft with the pre-committed decision rule (`7f84499`); fill figures and the recommendation the rule gives
 - [x] README: one install command, one run command, versions, adapter, credits
-- [ ] Read the Best traces before the interview (5 drawn decisions: model, why, cost of staying)
+- [ ] Read the Best traces before the interview (5 drawn decisions: model, why, cost of staying). Each record in `traces/D/` has `policy.explanation`, `estimate` (stay vs switch) and `estimate_check`; mind F9 when quoting stay costs for Nemotron
 - [ ] Submit the repo link and final commit; interview with Parrot
