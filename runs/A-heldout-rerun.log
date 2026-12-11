@@ -1,0 +1,24 @@
+Config A: Pi pinned to Gemini 3.5 Flash-Lite (default effort)
+  tasks: tasks/heldout-a-rerun.txt (3 tasks) x 1 sample(s)   job: runs/A-heldout-rerun-20261211-161745
+  plugin: bb7248a 
+  3/3 Mean: 0.333 ---------------------------------------- 0:14:44 0:00:00
+swe-rebench/swe-rebench-leaderboard • pi • gemini-3.5-flash-lite
+┌────────┬────────────┬───────┐
+│ Trials │ Exceptions │  Mean │
+├────────┼────────────┼───────┤
+│      3 │          0 │ 0.333 │
+└────────┴────────────┴───────┘
+
+┌────────┬───────┐
+│ Reward │ Count │
+├────────┼───────┤
+│ 1.0    │     1 │
+│ 0.0    │     2 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 14m 44s
+Results written to runs\A-heldout-rerun-20261211-161745\result.json
+Inspect results by running `harbor view runs`
+Share results by running `harbor upload runs\A-heldout-rerun-20261211-161745`
+

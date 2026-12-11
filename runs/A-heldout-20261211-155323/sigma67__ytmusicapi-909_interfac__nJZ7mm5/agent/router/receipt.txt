@@ -1,0 +1,6 @@
+Router receipt (rules@1.0.0, policy 3.0.0, routing OFF)
+  15 model calls (+1 failed with a provider error, no work done), 0 switches, 0 sub-tasks
+  model mix: google/gemini-3.5-flash-lite: 15 calls, $0.0418
+  actual spend: $0.0000   reference cost (list prices): $0.0418   failovers: 0   cache hit rate: 73.7%
+  pinned to google/gemini-3.5-flash-lite: ~$0.0418 (estimate)
+  router decision time: 2.7 ms total
