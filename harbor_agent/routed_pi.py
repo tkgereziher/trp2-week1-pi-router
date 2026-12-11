@@ -38,6 +38,11 @@ STAGING = "/tmp/copperline-router-staging"
 NODE_TARBALL = REPO / "cache" / "node-v22.21.0-linux-x64.tar.gz"  # sha256 checked by scripts/fetch_node.sh
 
 
+# Pi retry policy for every configuration: 8 retries, backoff 4 s doubling, each wait capped at 60 s
+# (about 5 minutes in all). See configure().
+PI_RETRY_SETTINGS = {"enabled": True, "maxRetries": 8, "baseDelayMs": 4000, "maxAgentDelayMs": 60000}
+
+
 class RoutedPiOptions(PiOptions):
     """Pi's options plus the router's. No CLI/env annotation: they never reach Pi's argv."""
 
@@ -135,5 +140,17 @@ class RoutedPi(Pi):
         await environment.exec(command=f"chmod -R a+rX {STAGING}", user="root")
         dests = ["$HOME/.pi/agent/extensions/" + EXT_NAME, "/tmp/harbor-pi-agent/extensions/" + EXT_NAME]
         cmd = " && ".join(f'mkdir -p "{d}" && cp -r {STAGING}/. "{d}/"' for d in dests)
+        # Same retry budget for every configuration, merged into Pi's settings.json in both config
+        # dirs. Pi 1.8.0's default (3 retries: 2 s, 4 s, 8 s) gives up during the free tiers' bursts
+        # of 503 "high demand" (runs/aborted/README.md), which ends the task.
+        merge = (
+            "const fs=require('fs'),p=process.argv[1];let s={};"
+            "try{s=JSON.parse(fs.readFileSync(p,'utf8'))}catch(e){}"
+            f"s.retry=Object.assign({{}},s.retry,{json.dumps(PI_RETRY_SETTINGS)});"
+            "fs.mkdirSync(require('path').dirname(p),{recursive:true});"
+            "fs.writeFileSync(p,JSON.stringify(s,null,2))"
+        )
+        for d in ("$HOME/.pi/agent", "/tmp/harbor-pi-agent"):
+            cmd += f' && . "$HOME/.nvm/nvm.sh" && node -e {shlex.quote(merge)} "{d}/settings.json"'
         cmd += f" && mkdir -p {shlex.quote(runtime['PI_ROUTER_TRACE_DIR'])}"
         await self.exec_as_agent(environment, command=cmd)

@@ -24,3 +24,10 @@ Fix (commit after this file): request pacing in the plugin, at most 4 requests p
 
 Policy v3.0.0 moved A to Gemini 3.5 Flash-Lite (free tier reported at 15/min, 500/day) and B to Nemotron
 3.5 Lightning `:free` (12x cheaper on input, 25x on output). All results in RESULTS.md use v3.0.0.
+
+## A, policy v3.0.0, first attempt (12:43 UTC)
+
+`A-heldout-20261211-154*`: copier-2646 ended after 9 good calls: five 503 "high demand" errors from
+Gemini 3.5 Flash-Lite in a row, and Pi 1.8.0's default retry budget (3 tries, 2/4/8 s) ran out. Stopped
+by hand. Fix: the adapter sets the same larger retry budget for every configuration (8 retries, from 4 s,
+capped at 60 s), merged into Pi's settings.json (`harbor_agent/routed_pi.py`).
