@@ -12,7 +12,7 @@ not shown. Unit test numbers refer to `plugin/test/` in file order (16 tests, al
 | # | Claim | Confidence | Evidence |
 |---|---|---|---|
 | 1 | The policy decides and the engines only advise. Two engines (rules, logistic regression) share one interface and swap with no policy change | High | `plugin/src/types.ts` (interface), `plugin/src/policy.ts` `decide`; unit test 9 |
-| 2 | No engine answer and no task text can put Pi below a sensitive-path floor: floors are applied after the engine's advice | High (code and tests); the held-out tasks do not touch `payments/`, `auth/` or `migrations/` paths, so no held-out trace exercises a floor ⏳ confirm | `policy.ts` floor step, applied last; unit tests 4 and 5 (injected "trivial typo" text) |
+| 2 | No engine answer and no task text can put Pi below a sensitive-path floor: floors are applied after the engine's advice | High (code and tests). On held-out runs: ⏳. In A and B no tool call targeted an `auth/`, `payments/` or `migrations/` path (they appear only in tool output). ytmusicapi-909's repository has `ytmusicapi/auth/` and `tests/auth/`, so Best may reach the `**/auth/**` floor there: confirm from its traces (`floor:` rule) | `policy.ts` floor step, applied last; unit tests 4 and 5 (injected "trivial typo" text) |
 | 3 | Every policy rule in POLICY.md has code behind it, and a misspelled or missing switch key stops the plugin from loading | High | POLICY.md cites each rule's code; unit test 12 |
 | 4 | A model or effort change made in `turn_start` takes effect on that same turn's request, not one call later | High on the mock provider; ⏳ confirm on real calls from Best's `served_matches_decision` | `docs/experiments/midrun/FINDING.md`; `usage.served_matches_decision` in Best traces |
 | 5 | The plugin loads and records in Harbor runs, with routing off (A, B) and on (Best) | High | `plugin_loaded` event in every held-out trace, e.g. `runs/A-heldout-rerun-20261211-161745/copier-org__copier-2646__GFeYryp/agent/router/router-trace.jsonl` line 1 |
@@ -50,4 +50,5 @@ not shown. Unit test numbers refer to `plugin/test/` in file order (16 tests, al
 
 - **Claim 15** rests on five tasks with one run each. It is the claim the VP cares most about and the one this data supports least.
 - **Claim 9** depends on Gemini's implicit caching, which Google controls. The model assumes a 300-second lifetime that Google does not document for the free tier.
-- **Claim 2** is shown by unit tests, not by a held-out run: no held-out task touched a sensitive path.
+- **Claim 2** is shown by unit tests. Whether any held-out run exercised a floor depends on Best's ytmusicapi-909 trial
+  (the only held-out repository with an `auth/` directory the agent might touch); ⏳ from its trace.
