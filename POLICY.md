@@ -1,0 +1,73 @@
+# Routing policy (v2.0.0)
+
+The policy is one readable file, [`policy/router-policy.yaml`](policy/router-policy.yaml). The plugin loads it at session start and refuses to start if it is invalid. Every rule below is listed with the setting that controls it and the code that applies it. Line numbers refer to `plugin/src/` at the final commit.
+
+An **engine** only gives advice: a tier and a confidence. The **policy** makes the decision. Rules are checked in the order below; the first rule that matches decides, and the sensitive-path floor (rule 9) is applied last and always wins.
+
+## Model pool
+
+| Tier | Model | Effort | Provider | Reference price per 1M tokens, input / output (checked 2026-12-11) |
+|---|---|---|---|---|
+| economy | `openrouter/nvidia/nemotron-3.5-super-vl:free` | low | OpenRouter, free route | $0.15 / $0.47 (paid route's list price, set in `price_overrides`) |
+| standard | `google/gemini-3.6-flash` | low | Google AI Studio, free tier | $0.75 / $3.75 (Pi 1.8.0 catalog) |
+| frontier | `google/gemini-3.6-flash` | medium | Google AI Studio, free tier | $0.75 / $3.75 |
+
+Price gap between the two models: 5.0× on input, 8.0× on output. Both providers are free tiers (`free_tier_providers: [google, openrouter]`), so actual spend is $0. Every call also gets a reference cost at the prices above. Configuration A pins Gemini 3.6 Flash at medium effort (`pinned`); configuration B pins the Nemotron model. Best is configuration D: this policy with engine 1 (rules).
+
+## Decision rules, in order
+
+| # | Rule (trace label) | Setting in the policy file | What happens | Code |
+|---|---|---|---|---|
+| 0 | Validation | whole file | The plugin refuses to load a policy with no version, no tiers, an unknown tier name (`start_tier`, `subtasks.default_tier`, any `min_tier`), `engine_min_confidence` outside 0..1, or a ceiling ≤ 0. It also refuses a missing `step_up`, `step_down` or `no_switch` section, a key in them that is missing or not a number ≥ 0, and any unknown (misspelled) key in them. | `policy.ts:74` `validatePolicy` |
+| 1 | Routing off (`routing_off`, `routing_off:launch_model`) | `routing_enabled`, `pinned` | With routing off, every call uses one model. In Harbor's pinned runs (A, B) Pi stays on the model it was launched with; with `/route off` it moves to `pinned`. No floors, no failover. | `policy.ts:211`; `index.ts:199` |
+| 2 | Start tier (`start_tier`) | `start_tier: standard` | The first decision of a task places Pi on Gemini 3.6 Flash at low effort. This is labelled as a placement, not a switch. | `index.ts:249` |
+| 3 | Hard cost ceiling (`cost_ceiling`) | `cost_ceiling_per_task_usd: 2.00` | Once a task's **reference** cost reaches $2.00, every call drops to the cheapest tier the floors allow. | `policy.ts:226` |
+| 4 | Step up on failure signals (`step_up:signal`) | `step_up`: 2 failed commands in a row; 2 failing test runs; same file edited 4 times; 5 turns without progress | One tier up, whatever the engine says. Allowed past the soft ceiling. Needs at least 1 turn since the last switch. After any switch the counters restart, so the new model gets a fresh count. | `policy.ts:232`; `signals.ts` `onSwitch` |
+| 5 | No usable advice (`stay:no_advice`, `stay:low_confidence`, `stay:engine_agrees`) | `engine_min_confidence: 0.6` | Advice below 0.6 confidence is logged and ignored. The rules engine's default at the start of a task has confidence 0.5, so it never moves Pi. | `policy.ts:244` |
+| 6 | Engine asks for a stronger tier (`engine_up`) | `cost_ceiling_soft_fraction: 0.8`, `latency_target_ms_per_call: 45000`, `no_switch.min_turns_between_switches: 3` | Moves straight to the advised tier, unless the task is past 80% of the ceiling (`no_switch:soft_ceiling`), that tier's median latency over its last 5 calls is above 45 s (`no_switch:latency`), or the last switch was under 3 turns ago (`no_switch:too_soon`). | `policy.ts:253` |
+| 7 | Engine asks for a cheaper tier (`step_down`) | `step_down.clean_turns_in_a_row: 4`, `no_switch.min_turns_between_switches: 3`, `step_down.require_cache_cold_or_payback_within_calls: 3`, `no_switch.payback_horizon_calls: 4` | One tier down at most, and only after 4 clean turns (`no_switch:not_clean`) and 3 turns since the last switch (`no_switch:too_soon`). If the current model's cache is warm, the switch-cost model must show it pays back within 3 calls; otherwise stay (`no_switch:payback`). | `policy.ts:263`, `:272`; `cost.ts` |
+| 8 | Provider cooling (`no_switch:provider_cooling`) | `failover.cooldown_seconds: 300` | A model that just failed over is not chosen again until its cooldown ends; Pi stays where it is. | `index.ts:247` |
+| 9 | Sensitive-path floor (`floor:<pattern>`) | `sensitive_paths`: `**/payments/**` and `**/auth/**` → frontier; `**/migrations/**` → standard | Once a tool has touched a matching path, no rule and no engine can put Pi below that tier, including task text that claims the work is trivial. | `policy.ts:146`, `:189` |
+
+## Provider errors and failover
+
+| Error | What Pi does | What the router does (routing on only) | Code |
+|---|---|---|---|
+| 429 (rate or daily limit), 503 (overloaded) | Retries the call 3 times, waiting 2 s, 4 s, then 8 s (Pi 1.8.0 default `retry`) | After **2** errors in a row on one model (`failover.after_errors`), it moves to the nearest tier on the **other provider** (ties go to the stronger tier), rests the failed model for 300 s, and logs a `failover` event: from, to, error kind, count, reason. Pi's next retry goes to the new model. | `index.ts:319`; `policy.ts:51` `errorKind`, `:59` `failoverTarget` |
+| 413 (request too big) | Retries (Pi cannot tell it apart) | Fails over at **once**: retrying cannot help. | same |
+| Other errors | Retries if Pi considers them retryable | No failover. The call is recorded as failed. | same |
+| Both providers cooling | Retries | Logs `failover_unavailable` and stays. | same |
+
+In pinned runs (A and B) there is no failover: a baseline must stay on its one model. A trial where every call failed with a provider error is counted as an infrastructure failure and re-run, not scored (`scripts/results.py`).
+
+## Cost accounting
+
+| Figure | How it is computed | Where it is recorded |
+|---|---|---|
+| Reference cost | Tokens × list price: uncached input at the input price, or the cache-write price where the provider charges a write premium; cache reads at the cache-read price; output at the output price. Prices come from `price_overrides`, then Pi 1.8.0's catalog. | Every call's `usage` trace record (`reference_cost_usd`, `price_source`); receipt `reference_cost_usd` |
+| Actual spend | $0 for calls to a `free_tier_providers` provider, otherwise the reference cost | `billed_usd` per call; receipt `actual_spend_usd` |
+| Pi's own figure | Pi's catalog price, which is $0 for the `:free` model | `pi_reported_cost_usd` per call, kept for comparison |
+| Switch cost (before a switch) | Next call if we stay vs if we switch: prefix × (cache read if warm, else write/input) + new tokens × write/input + output × output price; payback = premium ÷ per-call saving | The decision's `estimate` field (`cost.ts`) |
+
+## Sub-tasks (level 2)
+
+| Rule | Setting | Code |
+|---|---|---|
+| The `delegate` tool hands a written spec (goal, context, files, constraints, done-when) to a fresh Pi with no parent history | `subtasks.enabled: true` | `index.ts:416` |
+| At most 4 per task; after that the tool tells the agent to do the work itself | `subtasks.max_per_task: 4` | `index.ts:428` |
+| Children start on the economy tier, raised by any floor the spec's files or the session's touched paths imply; with routing off they use the pinned model | `subtasks.default_tier: economy` | `index.ts:433` |
+
+## Engineer controls
+
+| Command | Effect | Code |
+|---|---|---|
+| `/route` | Shows routing on/off, engine, policy version, current model and the last 5 decisions in plain words | `index.ts:382` |
+| `/route off` / `/route on` | Off: pins `pinned` for the rest of the session. On: routing resumes | same |
+| `/route receipt` | Calls, switches, model mix, actual spend, reference cost, failovers, cache hit rate | same |
+
+## Engines (advice only)
+
+| Engine | Inputs | Advice |
+|---|---|---|
+| 1, rules (`engines/rules.ts`): **used by Best** | Session signals; task text in the first two turns only | Repeated failures (4 failed commands, 2 failing test runs or 3 edits of one file) → frontier, 0.8. From turn 6, after 4 clean turns with a passing test run → economy, 0.7. Turns 0–1: hard words (race, regression, refactor…) → frontier, 0.7; easy words in a short task (typo, docs, rename…) → economy, 0.65; otherwise standard at 0.5, which is ignored. Otherwise hold, at 0.55, which is ignored. |
+| 2, logistic regression (`engines/logreg.ts`) | Session signals only, never task text | P(needs the strongest tier) from hand-set weights (`prior-0`, never fitted: see KNOWN_GAPS.md). ≥ 0.65 → frontier, ≤ 0.30 → economy, else standard. |
