@@ -5,7 +5,8 @@
 Each JOB_DIR is a Harbor job under runs/ whose name starts with its configuration letter
 (A-..., B-..., D-...). For each configuration and task the LATEST valid trial counts; a trial is an
 infrastructure failure (to re-run, not to score) when Harbor recorded an exception before the
-verifier ran, or when every model call failed with a provider error.
+verifier ran, when every model call failed with a provider error, or when the run ended because its
+last model call failed with a provider error (Pi gives up on some errors, e.g. Gemini's free-tier 429).
 
 Costs come from the router's per-call usage records (agent/router/router-trace.jsonl):
 reference cost = tokens x published list price (policy price_overrides first, then Pi 1.8.0's
@@ -109,6 +110,8 @@ def trial_record(tdir: Path) -> dict | None:
         infra = f"harbor exception: {str(exc.get('exception_type') if isinstance(exc, dict) else exc)[:80]}"
     elif calls and not ok_calls:
         infra = "every model call failed with a provider error"
+    elif calls and calls[-1].get("stop_reason") == "error" and (reward is None or float(reward) < 1.0):
+        infra = f"run ended by a provider error: {(calls[-1].get('provider_error') or '')[:70]!r}"
     elif not calls and reward is None:
         infra = "no model calls and no verifier result"
     return {

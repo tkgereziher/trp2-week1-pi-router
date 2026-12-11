@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
 import { actualCostUsd, estimateSwitch } from "./cost.js";
-import { decide, errorKind, failoverTarget, loadPolicy, pinnedTier, tierIndex, type Policy } from "./policy.js";
+import { decide, errorKind, failoverTarget, loadPolicy, paceDelayMs, pinnedTier, tierIndex, type Policy } from "./policy.js";
 import { SignalTracker } from "./signals.js";
 import { TraceWriter } from "./trace.js";
 import { rulesEngine } from "./engines/rules.js";
@@ -99,6 +99,22 @@ export default function router(pi: ExtensionAPI) {
   let failovers = 0;
   const failoverCfg = () => ({ after: policy.failover?.after_errors ?? 2, cooldownMs: (policy.failover?.cooldown_seconds ?? 300) * 1000 });
   const isFree = (model: string) => (policy.free_tier_providers ?? []).includes(splitModel(model).provider);
+  // Request pacing: times of recent requests per model (turn starts and failed attempts Pi retries).
+  const sentAt: Record<string, number[]> = {};
+  let pacedMsTotal = 0;
+  async function pace(model: string, turn: number): Promise<void> {
+    const limit = policy.rate_limits_per_minute?.[model];
+    const list = (sentAt[model] ??= []);
+    const wait = paceDelayMs(list, limit, Date.now());
+    if (wait > 0) {
+      trace.write("event", { event: "paced", model, wait_ms: Math.round(wait), limit_per_minute: limit, turn });
+      pacedMsTotal += wait;
+      await new Promise((r) => setTimeout(r, wait));
+    }
+    const now = Date.now();
+    list.push(now);
+    while (list.length && now - list[0] > 120_000) list.shift();
+  }
 
   const prices = (ctx: ExtensionContext, model: string): Prices => {
     const { provider, id } = splitModel(model);
@@ -167,6 +183,7 @@ export default function router(pi: ExtensionAPI) {
       reference_cost_usd: round(spentUsd),
       actual_spend_usd: round(calls.reduce((a, c) => a + c.billedUsd, 0)),
       failovers,
+      paced_seconds_total: round(pacedMsTotal / 1000),
       cache_hit_rate: inTok ? round(cached / inTok) : 0,
       est_cost_if_pinned_usd: round(pinnedEst),
       est_cost_if_pinned_label: `ESTIMATE: same tokens and cache pattern repriced at ${ref}; a pinned run would take a different path`,
@@ -282,6 +299,7 @@ export default function router(pi: ExtensionAPI) {
     });
     recent.push({ ts: new Date().toISOString(), turn: e.turnIndex, text: d.explanation, rule: d.rule });
     if (recent.length > 50) recent.shift();
+    await pace(modelKey(ctx.model), e.turnIndex);
     pendingDecision = { id, estimate, decidedModel: d.tier.model, startedAt: now };
   });
 
@@ -314,6 +332,7 @@ export default function router(pi: ExtensionAPI) {
       errorsInARow[served] = 0;
       return;
     }
+    (sentAt[served] ??= []).push(Date.now());
     // Pi retries the call itself (3 tries, backoff from 2 s). Switching the model here makes its
     // next try go to the other provider. 413 (request too big) never helps to retry: fail over at once.
     const kind = errorKind(String(m.errorMessage ?? ""));

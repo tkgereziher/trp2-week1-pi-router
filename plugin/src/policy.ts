@@ -45,6 +45,17 @@ export interface Policy {
   free_tier_providers?: string[];
   /** Switch provider after this many provider errors in a row (413: at once), and rest the failed model. */
   failover?: { after_errors: number; cooldown_seconds: number };
+  /** Requests per rolling minute allowed per model (free-tier limits). Applies with routing on AND off. */
+  rate_limits_per_minute?: Record<string, number>;
+}
+
+/** How long to wait (ms) before the next request to a model so that at most `limit`
+ *  requests fall in any rolling 60 s window. `sent` holds recent request times (ms). */
+export function paceDelayMs(sent: number[], limit: number | undefined, now: number): number {
+  if (!limit || limit <= 0) return 0;
+  const recent = sent.filter((t) => now - t < 60_000).sort((a, b) => a - b);
+  if (recent.length < limit) return 0;
+  return recent[recent.length - limit] + 60_000 - now + 250;
 }
 
 /** Classifies a provider error message the way the failover rule needs it. */

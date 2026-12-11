@@ -1,0 +1,397 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "session_id": "01a26511-c84a-72e1-b595-f944a9710fbd",
+  "agent": {
+    "name": "pi",
+    "version": "1.8.0",
+    "model_name": "google/gemini-3.6-flash"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-12-11T12:26:35.523Z",
+      "source": "user",
+      "message": "/tmp/copier._vcs.clone... directories er not being deleted after failed update\n### Describe the problem\n\n/tmp/copier._vcs.clone... directories er not being deleted after failed update.\nWe run batch updates of almost 200 subprojects in CI piplines. If it fails a number of times the disk runs full.\nTo do the cleanup outside of copier requires locks because of parallel processes and unknown directory names.\n\n\n### Template\n\nAny template\n\n### To Reproduce\n\nrun `copier update` in a subproject, kill it before it finishes.\n\n\n\n### Logs\n\n```console\n\n```\n\n### Expected behavior\n\ntmp directories are always deleted (optionally left for investigation if an option is provided).\n\n### Screenshots/screencasts/logs\n\n_No response_\n\n### Operating system\n\nLinux\n\n### Operating system distribution and version\n\nFedora, CentOS, RHEL\n\n### Copier version\n\n9.14.3\n\n### Python version\n\n3.12.x,  3.13.11\n\n### Installation method\n\npip+pypi\n\n### Additional context\n\nuv installed also fails",
+      "extra": {
+        "pi_event_id": "ebf83159",
+        "pi_parent_id": "04605c61"
+      }
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-12-11T12:27:04.422Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.6-flash",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_8322181358044089242",
+          "function_name": "bash",
+          "arguments": {
+            "timeout": 30,
+            "command": "rg \"_vcs.clone\""
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_8322181358044089242",
+            "content": "/bin/bash: line 1: rg: command not found\n\n\nCommand exited with code 127",
+            "extra": {
+              "tool_name": "bash",
+              "is_error": true
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1744,
+        "completion_tokens": 81,
+        "cached_tokens": 0,
+        "cost_usd": 0.0016117500000000001,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 56,
+          "pi_total_tokens": 1825
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "d4d35fef",
+        "pi_parent_id": "ebf83159",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": "_esba8eRPPzd7M8P66W32Ak",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "STOP"
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-12-11T12:27:09.086Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.6-flash",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_14882562657984937154",
+          "function_name": "bash",
+          "arguments": {
+            "timeout": 30,
+            "command": "grep -rn \"_vcs.clone\" ."
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_14882562657984937154",
+            "content": "(no output)\n\nCommand exited with code 1",
+            "extra": {
+              "tool_name": "bash",
+              "is_error": true
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1859,
+        "completion_tokens": 49,
+        "cached_tokens": 0,
+        "cost_usd": 0.001578,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 21,
+          "pi_total_tokens": 1908
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "c36200b4",
+        "pi_parent_id": "f5a96406",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": "Hewba5vOMvaf28oP1dyX0AQ",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "STOP"
+      }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-12-11T12:30:14.470Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.6-flash",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_8162429105317335582",
+          "function_name": "bash",
+          "arguments": {
+            "timeout": 30,
+            "command": "grep -rn \"clone\" copier/"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_8162429105317335582",
+            "content": "copier/_vcs.py:178:def clone(url: str, ref: str = \"HEAD\") -> str:\ncopier/_vcs.py:193:    location = mkdtemp(prefix=f\"{__name__}.clone.\")\ncopier/_vcs.py:194:    _clone = git[\"clone\", \"--no-checkout\", url, location]\ncopier/_vcs.py:195:    # Faster clones if possible\ncopier/_vcs.py:203:                f\"The repository '{url}' is a shallow clone, this might lead to unexpected \"\ncopier/_vcs.py:208:            _clone = _clone[\"--filter=blob:none\"]\ncopier/_vcs.py:209:    _clone()\ncopier/_main.py:1212:        It points to the cloned template local abspath + the rendered subdir, if any.\ncopier/errors.py:223:    \"\"\"The template repository is a shallow clone.\"\"\"\ncopier/_template.py:28:from ._vcs import clone, get_git, get_latest_tag, get_repo\ncopier/_template.py:225:        if temp_clone := self._temp_clone():\ncopier/_template.py:228:                    temp_clone,\ncopier/_template.py:234:                    temp_clone,\ncopier/_template.py:239:    def _temp_clone(self) -> Path | None:\ncopier/_template.py:240:        \"\"\"Get the path to the temporary clone of the template.\ncopier/_template.py:242:        If the template hasn't yet been cloned, or if it was a local template,\ncopier/_template.py:243:        then there's no temporary clone and this will return `None`.\ncopier/_template.py:250:        if (clone_path := self.local_abspath) != original_path:\ncopier/_template.py:251:            return clone_path\ncopier/_template.py:566:        This may clone it if `url` points to a VCS-tracked template.\ncopier/_template.py:572:                clone(",
+            "extra": {
+              "tool_name": "bash",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1930,
+        "completion_tokens": 56,
+        "cached_tokens": 0,
+        "cost_usd": 0.0016575000000000001,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 30,
+          "pi_total_tokens": 1986
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "e8c1b0f4",
+        "pi_parent_id": "90f1f9c0",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": "JOwba4P5MtmHxs0PgtvlmQU",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "STOP"
+      }
+    },
+    {
+      "step_id": 5,
+      "timestamp": "2026-12-11T12:30:18.889Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.6-flash",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_3054319203501307085",
+          "function_name": "read",
+          "arguments": {
+            "limit": 100,
+            "offset": 150,
+            "path": "copier/_vcs.py"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_3054319203501307085",
+            "content": "# For local Git repos, `git ls-remote` requires an absolute path to work correctly,\n    # it behaves unexpectedly with some relative paths, especially with parent path\n    # traversal.\n    #\n    # See:\n    # - https://github.com/copier-org/copier/issues/2589\n    # - https://stackoverflow.com/q/59981939\n    if isinstance(url, _PathStr):\n        url = Path(url).resolve().as_posix()\n    git = get_git()\n    all_tags = (\n        tag.split(\"\\t\", 1)[1].removeprefix(\"refs/tags/\")\n        for tag in git(\"ls-remote\", \"--tags\", \"--refs\", url).splitlines()\n    )\n    all_tags = (tag for tag in all_tags if valid_version(tag))\n    if not use_prereleases:\n        all_tags = (tag for tag in all_tags if not version.parse(tag).is_prerelease)\n    sorted_tags = sorted(all_tags, key=version.parse, reverse=True)\n    try:\n        return str(sorted_tags[0])\n    except IndexError:\n        print(\n            colors.warn | \"No git tags found in template; using HEAD as ref\",\n            file=sys.stderr,\n        )\n        return \"HEAD\"\n\n\ndef clone(url: str, ref: str = \"HEAD\") -> str:\n    \"\"\"Clone repo into some temporary destination.\n\n    Includes dirty changes for local templates by copying into a temp\n    directory and applying a wip commit there.\n\n    Args:\n        url:\n            Git-parseable URL of the repo. As returned by\n            [get_repo][copier.vcs.get_repo].\n        ref:\n            Reference to checkout. For Git repos, defaults to `HEAD`.\n    \"\"\"\n    git = get_git()\n    git_version = get_git_version()\n    location = mkdtemp(prefix=f\"{__name__}.clone.\")\n    _clone = git[\"clone\", \"--no-checkout\", url, location]\n    # Faster clones if possible\n    if git_version >= Version(\"2.27\"):\n        if url_match := re.match(\"(file://)?(.*)\", url):\n            file_url = url_match.groups()[-1]\n        else:\n            file_url = url\n        if is_git_shallow_repo(file_url):\n            warn(\n                f\"The repository '{url}' is a shallow clone, this might lead to unexpected \"\n                \"failure or unusually high resource consumption.\",\n                ShallowCloneWarning,\n            )\n        else:\n            _clone = _clone[\"--filter=blob:none\"]\n    _clone()\n    # Include dirty changes if checking out a local HEAD\n    url_abspath = Path(url).absolute()\n    if ref == \"HEAD\" and url_abspath.is_dir():\n        is_dirty = False\n        with local.cwd(url):\n            is_dirty = bool(git(\"status\", \"--porcelain\").strip())\n        if is_dirty:\n            with local.cwd(location):\n                git(\"--git-dir=.git\", f\"--work-tree={url_abspath}\", \"add\", \"-A\")\n                git(\n                    \"--git-dir=.git\",\n                    f\"--work-tree={url_abspath}\",\n                    \"commit\",\n                    \"-m\",\n                    \"Copier automated commit for draft changes\",\n                    \"--no-verify\",\n                    \"--no-gpg-sign\",\n                )\n                warn(\n                    \"Dirty template changes included automatically.\",\n                    DirtyLocalWarning,\n                )\n\n    with local.cwd(location):\n        ## The `git checkout -f <ref>` command doesn't works when repo is local, dirty\n        ## and core.fsmonitor is enabled\n        ## ref: https://github.com/copier-org/copier/issues/1887\n        git(\"-c\", \"core.fsmonitor=false\", \"checkout\", \"-f\", ref)\n        git(\"submodule\", \"update\", \"--checkout\", \"--init\", \"--recursive\", \"--force\")\n\n    return location\n\n\ndef valid_version(version_: str) -> bool:\n    \"\"\"Tell if a string is a valid [PEP 440][] version specifier.\n\n    [PEP 440]: https://peps.python.org/pep-0440/\n    \"\"\"\n    try:\n        version.parse(version_)\n\n[4 more lines in file. Use offset=250 to continue.]",
+            "extra": {
+              "tool_name": "read",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 2525,
+        "completion_tokens": 114,
+        "cached_tokens": 0,
+        "cost_usd": 0.00232125,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 82,
+          "pi_total_tokens": 2639
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "0e09e141",
+        "pi_parent_id": "4299b247",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": "2ewba5OqL_PqkdUPnuTjwQw",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "STOP"
+      }
+    },
+    {
+      "step_id": 6,
+      "timestamp": "2026-12-11T12:30:20.200Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.6-flash",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_2453547719638182350",
+          "function_name": "read",
+          "arguments": {
+            "offset": 220,
+            "limit": 100,
+            "path": "copier/_template.py"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_2453547719638182350",
+            "content": "url: str\n    ref: str | None = None\n    use_prereleases: bool = False\n\n    def _cleanup(self) -> None:\n        if temp_clone := self._temp_clone():\n            if sys.version_info >= (3, 12):\n                rmtree(\n                    temp_clone,\n                    ignore_errors=False,\n                    onexc=handle_remove_readonly,\n                )\n            else:\n                rmtree(\n                    temp_clone,\n                    ignore_errors=False,\n                    onerror=handle_remove_readonly,\n                )\n\n    def _temp_clone(self) -> Path | None:\n        \"\"\"Get the path to the temporary clone of the template.\n\n        If the template hasn't yet been cloned, or if it was a local template,\n        then there's no temporary clone and this will return `None`.\n        \"\"\"\n        if \"local_abspath\" not in self.__dict__:\n            return None\n        original_path = Path(self.url).expanduser()\n        with suppress(OSError):  # triggered for URLs on Windows\n            original_path = original_path.resolve()\n        if (clone_path := self.local_abspath) != original_path:\n            return clone_path\n        return None\n\n    @cached_property\n    def _raw_config(self) -> AnyByStrDict:\n        \"\"\"Get template configuration, raw.\n\n        It reads [the `copier.yml` file][the-copieryml-file].\n        \"\"\"\n        conf_paths = [\n            p\n            for p in self.local_abspath.glob(\"copier.*\")\n            if p.is_file() and re.match(r\"\\.ya?ml\", p.suffix, re.I)\n        ]\n        if len(conf_paths) > 1:\n            raise MultipleConfigFilesError(conf_paths)\n        elif len(conf_paths) == 1:\n            return load_template_config(conf_paths[0])\n        return {}\n\n    @cached_property\n    def answers_relpath(self) -> Path:\n        \"\"\"Get the answers file relative path, as specified in the template.\n\n        If not specified, returns the default `.copier-answers.yml`.\n\n        See [answers_file][].\n        \"\"\"\n        result = Path(self.config_data.get(\"answers_file\", \".copier-answers.yml\"))\n        assert not result.is_absolute()\n        return result\n\n    @cached_property\n    def commit(self) -> str | None:\n        \"\"\"If the template is VCS-tracked, get its commit description.\"\"\"\n        if self.vcs == \"git\":\n            with local.cwd(self.local_abspath):\n                return get_git()(\"describe\", \"--tags\", \"--always\").strip()\n        return None\n\n    @cached_property\n    def commit_hash(self) -> str | None:\n        \"\"\"If the template is VCS-tracked, get its commit full hash.\"\"\"\n        if self.vcs == \"git\":\n            return get_git()(\"-C\", self.local_abspath, \"rev-parse\", \"HEAD\").strip()\n        return None\n\n    @cached_property\n    def config_data(self) -> AnyByStrDict:\n        \"\"\"Get config from the template.\n\n        It reads [the `copier.yml` file][the-copieryml-file] to get its\n        [settings][available-settings].\n        \"\"\"\n        result = filter_config(self._raw_config)[0]\n        with suppress(KeyError):\n            verify_copier_version(result[\"min_copier_version\"])\n        return result\n\n    @cached_property\n    def envops(self) -> Mapping[str, Any]:\n        \"\"\"Get the Jinja configuration specified in the template, or default values.\n\n        See [envops][].\n        \"\"\"\n        result = self.config_data.get(\"envops\", {})\n        # NOTE: we want to keep trailing newlines in templates as this is what a\n        #       user will most likely expects as a default.\n        #       See https://github.com/copier-org/copier/issues/464\n\n[348 more lines in file. Use offset=320 to continue.]",
+            "extra": {
+              "tool_name": "read",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 3697,
+        "completion_tokens": 66,
+        "cached_tokens": 0,
+        "cost_usd": 0.00302025,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 35,
+          "pi_total_tokens": 3763
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "9650731a",
+        "pi_parent_id": "73ea7ae3",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": "3Owba7TuOojbxs0Ph7PY0Q4",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "STOP"
+      }
+    },
+    {
+      "step_id": 7,
+      "timestamp": "2026-12-11T12:32:14.589Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.6-flash",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_14047896650529773926",
+          "function_name": "bash",
+          "arguments": {
+            "command": "grep -rn \"_cleanup\" copier/",
+            "timeout": 30
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_14047896650529773926",
+            "content": "copier/_main.py:256:    _cleanup_hooks: list[Callable[[], None]] = field(default_factory=list, init=False)\ncopier/_main.py:281:                self._cleanup()\ncopier/_main.py:284:        self._cleanup()\ncopier/_main.py:286:    def _cleanup(self) -> None:\ncopier/_main.py:288:        for method in self._cleanup_hooks:\ncopier/_main.py:1193:        self._cleanup_hooks.append(result._cleanup)\ncopier/_main.py:1205:        self._cleanup_hooks.append(result._cleanup)\ncopier/_subproject.py:37:    _cleanup_hooks: list[Callable[[], None]] = field(default_factory=list, init=False)\ncopier/_subproject.py:51:    def _cleanup(self) -> None:\ncopier/_subproject.py:53:        for method in self._cleanup_hooks:\ncopier/_subproject.py:80:            self._cleanup_hooks.append(result._cleanup)\ncopier/_template.py:224:    def _cleanup(self) -> None:",
+            "extra": {
+              "tool_name": "bash",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 4752,
+        "completion_tokens": 48,
+        "cached_tokens": 0,
+        "cost_usd": 0.003744,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 22,
+          "pi_total_tokens": 4800
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "7391a4ac",
+        "pi_parent_id": "5e4617e2",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": "3uwba_TSCIKp28oPz4SngA0",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "STOP"
+      }
+    },
+    {
+      "step_id": 8,
+      "timestamp": "2026-12-11T12:37:15.359Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.6-flash",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "a687ff43",
+        "pi_parent_id": "80ba814f",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    },
+    {
+      "step_id": 9,
+      "timestamp": "2026-12-11T12:37:17.815Z",
+      "source": "agent",
+      "model_name": "google/gemini-3.6-flash",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "f6ed2008",
+        "pi_parent_id": "2b4b13df",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    }
+  ],
+  "final_metrics": {
+    "total_prompt_tokens": 16507,
+    "total_completion_tokens": 414,
+    "total_cached_tokens": 0,
+    "total_cost_usd": 0.01393275,
+    "total_steps": 9,
+    "extra": {
+      "cache_write_tokens": 0,
+      "reasoning_tokens": 246,
+      "pi_total_tokens": 16921
+    }
+  }
+}

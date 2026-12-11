@@ -136,6 +136,16 @@ failover:
   after_errors: 2
   cooldown_seconds: 300
 
+# Requests per rolling minute per model, kept under each free tier's limit.
+# Gemini 3.6 Flash free tier: 5 per minute per project (seen in a 429 on
+# 2026-12-11, quotaId GenerateRequestsPerMinutePerProjectPerModel-FreeTier).
+# Pi 1.8.0 does NOT retry that 429 (its text mentions "billing", which Pi treats
+# as a lasting quota error) and ends the task, so the router must not trigger it.
+# OpenRouter :free models: 20 per minute. Applies in every configuration.
+rate_limits_per_minute:
+  "google/gemini-3.6-flash": 4
+  "openrouter/nvidia/nemotron-3.5-super-vl:free": 16
+
 # Reference model for "what this would cost Copperline today", used to
 # reprice every result as a labelled estimate.
 reference_model: anthropic/claude-opus-5-5

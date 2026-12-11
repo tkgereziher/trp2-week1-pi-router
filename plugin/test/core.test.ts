@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { callCostUsd, estimateSwitch, isWarm } from "../src/cost.js";
-import { decide, errorKind, failoverTarget, floorFor, globToRegExp, loadPolicy, validatePolicy, type DecideInput, type Policy } from "../src/policy.js";
+import { decide, errorKind, failoverTarget, floorFor, globToRegExp, loadPolicy, paceDelayMs, validatePolicy, type DecideInput, type Policy } from "../src/policy.js";
 import { rulesEngine } from "../src/engines/rules.js";
 import { makeLogRegEngine } from "../src/engines/logreg.js";
 import { SignalTracker, exitCodeOf } from "../src/signals.js";
@@ -168,4 +168,17 @@ test("failover goes to the nearest tier on the other provider, skipping cooling 
   assert.equal(fromTop?.name, "economy");
   assert.equal(failoverTarget(policy, policy.tiers[2].model, 2, () => true), undefined);
   assert.equal(policy.free_tier_providers?.includes("openrouter"), true);
+});
+
+test("pacing keeps at most N requests in any rolling minute", () => {
+  const now = 100_000;
+  assert.equal(paceDelayMs([], 4, now), 0);
+  assert.equal(paceDelayMs([now - 50_000, now - 40_000, now - 30_000], 4, now), 0);
+  // 4 in the last minute: wait until the oldest of them is 60 s old (+250 ms margin)
+  assert.equal(paceDelayMs([now - 50_000, now - 40_000, now - 30_000, now - 1_000], 4, now), 10_250);
+  // requests older than a minute do not count
+  assert.equal(paceDelayMs([now - 70_000, now - 65_000, now - 3_000], 2, now), 0);
+  assert.equal(paceDelayMs([now - 70_000, now - 65_000, now - 3_000], 1, now), 57_250);
+  assert.equal(paceDelayMs([now - 1], undefined, now), 0);
+  assert.equal(policy.rate_limits_per_minute?.["google/gemini-3.6-flash"], 4);
 });

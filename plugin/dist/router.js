@@ -7425,6 +7425,12 @@ function round6(x) {
 // src/policy.ts
 var import_yaml = __toESM(require_dist(), 1);
 import { readFileSync } from "node:fs";
+function paceDelayMs(sent, limit, now) {
+  if (!limit || limit <= 0) return 0;
+  const recent = sent.filter((t) => now - t < 6e4).sort((a, b) => a - b);
+  if (recent.length < limit) return 0;
+  return recent[recent.length - limit] + 6e4 - now + 250;
+}
 function errorKind(msg) {
   if (/\b413\b|too large|request entity/i.test(msg)) return "413";
   if (/\b429\b|rate.?limit|quota|resource.?exhausted/i.test(msg)) return "429";
@@ -7919,6 +7925,21 @@ function router(pi) {
   let failovers = 0;
   const failoverCfg = () => ({ after: policy.failover?.after_errors ?? 2, cooldownMs: (policy.failover?.cooldown_seconds ?? 300) * 1e3 });
   const isFree = (model) => (policy.free_tier_providers ?? []).includes(splitModel(model).provider);
+  const sentAt = {};
+  let pacedMsTotal = 0;
+  async function pace(model, turn) {
+    const limit = policy.rate_limits_per_minute?.[model];
+    const list = sentAt[model] ??= [];
+    const wait = paceDelayMs(list, limit, Date.now());
+    if (wait > 0) {
+      trace.write("event", { event: "paced", model, wait_ms: Math.round(wait), limit_per_minute: limit, turn });
+      pacedMsTotal += wait;
+      await new Promise((r) => setTimeout(r, wait));
+    }
+    const now = Date.now();
+    list.push(now);
+    while (list.length && now - list[0] > 12e4) list.shift();
+  }
   const prices = (ctx, model) => {
     const { provider, id } = splitModel(model);
     const m = ctx.modelRegistry.find(provider, id);
@@ -7983,6 +8004,7 @@ function router(pi) {
       reference_cost_usd: round(spentUsd),
       actual_spend_usd: round(calls.reduce((a, c) => a + c.billedUsd, 0)),
       failovers,
+      paced_seconds_total: round(pacedMsTotal / 1e3),
       cache_hit_rate: inTok ? round(cached / inTok) : 0,
       est_cost_if_pinned_usd: round(pinnedEst),
       est_cost_if_pinned_label: `ESTIMATE: same tokens and cache pattern repriced at ${ref}; a pinned run would take a different path`,
@@ -8088,6 +8110,7 @@ function router(pi) {
     });
     recent.push({ ts: (/* @__PURE__ */ new Date()).toISOString(), turn: e.turnIndex, text: d.explanation, rule: d.rule });
     if (recent.length > 50) recent.shift();
+    await pace(modelKey(ctx.model), e.turnIndex);
     pendingDecision = { id, estimate, decidedModel: d.tier.model, startedAt: now };
   });
   pi.on("message_end", async (e, ctx) => {
@@ -8117,6 +8140,7 @@ function router(pi) {
       errorsInARow[served] = 0;
       return;
     }
+    (sentAt[served] ??= []).push(Date.now());
     const kind = errorKind(String(m.errorMessage ?? ""));
     errorsInARow[served] = (errorsInARow[served] ?? 0) + 1;
     const { after, cooldownMs } = failoverCfg();
