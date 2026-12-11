@@ -1,0 +1,39 @@
+{
+ "config": "B",
+ "scored_trials": [
+  "nesquena__hermes-webui-330_inter__kYyUDiV",
+  "pyinfra-dev__pyinfra-1679_interf__fqEwdm2"
+ ],
+ "decisions": 43,
+ "rules_fired": {
+  "routing_off:launch_model": 43
+ },
+ "model_switches_by_policy": 0,
+ "effort_changes": 0,
+ "failovers": 0,
+ "subtask_decisions": 0,
+ "served_matches_decision": {
+  "true": 40,
+  "false": 0
+ },
+ "estimate_vs_reported": {
+  "calls_checked": 40,
+  "by_path": {
+   "stay": 40,
+   "switch": 0
+  },
+  "actual_over_predicted_cost": {
+   "median": 0.271,
+   "p10": 0.20579999999999998,
+   "p90": 1.0333
+  },
+  "cache_prediction": {
+   "warm_and_cached": 0,
+   "warm_but_not_cached": 0,
+   "cold_but_cached": 34,
+   "cold_and_not_cached": 6
+  },
+  "cached_tokens_predicted": 0,
+  "cached_tokens_reported": 977856
+ }
+}

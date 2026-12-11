@@ -1,0 +1,42 @@
+{
+ "config": "A",
+ "scored_trials": [
+  "copier-org__copier-2646__GFeYryp",
+  "nesquena__hermes-webui-330_inter__i4HbpWG",
+  "olofk__fusesoc-776_interface__HfJzJ53",
+  "pyinfra-dev__pyinfra-1679_interf__Cuuuvvs",
+  "sigma67__ytmusicapi-909_interfac__ohfH7sg"
+ ],
+ "decisions": 122,
+ "rules_fired": {
+  "routing_off:launch_model": 122
+ },
+ "model_switches_by_policy": 0,
+ "effort_changes": 0,
+ "failovers": 0,
+ "subtask_decisions": 0,
+ "served_matches_decision": {
+  "true": 100,
+  "false": 0
+ },
+ "estimate_vs_reported": {
+  "calls_checked": 100,
+  "by_path": {
+   "stay": 100,
+   "switch": 0
+  },
+  "actual_over_predicted_cost": {
+   "median": 1.5005000000000002,
+   "p10": 0.5421,
+   "p90": 4.1262
+  },
+  "cache_prediction": {
+   "warm_and_cached": 70,
+   "warm_but_not_cached": 25,
+   "cold_but_cached": 0,
+   "cold_and_not_cached": 5
+  },
+  "cached_tokens_predicted": 2061725,
+  "cached_tokens_reported": 1592386
+ }
+}

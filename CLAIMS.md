@@ -24,7 +24,7 @@ not shown. Unit test numbers refer to `plugin/test/` in file order (16 tests, al
 | # | Claim | Confidence | Evidence |
 |---|---|---|---|
 | 8 | Every switch in the Best runs was priced before it happened, from prefix size, cache warmth and list prices | ⏳ | `estimate` field of each Best decision record (`traces/`) |
-| 9 | The stay estimate's cached-token share matches what the provider reported on the following call within ⏳ | ⏳ | `traces/` (estimate vs `usage.cache_read`); method in DESIGN.md |
+| 9 | The estimate does **not** hold against reported usage on cache state: on the baselines, Gemini cached less than predicted (actual cost a median 1.5× the stay estimate; 25 of 95 predicted-warm calls had no cached tokens) and Nemotron cached when the model said it would not (34 of 40 calls; actual a median 0.27× the estimate). On calls Gemini did cache, it served 93% of the predicted prefix. Best's figures ⏳ | High for A and B (140 calls) | `traces/A/summary.json`, `traces/B/summary.json`; FAILURES.md F9 |
 | 10 | Gemini's implicit cache served 68.5% of A's input tokens from cache | High for A's five trials; Google decides what to cache, so this is an observation, not a guarantee | RESULTS.md, `scripts/results.py` over A's traces |
 
 ## Results on the held-out tasks
