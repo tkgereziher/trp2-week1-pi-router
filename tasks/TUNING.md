@@ -1,5 +1,8 @@
 # Tuning set (proposed 2026-12-07, not yet frozen)
 
+**2026-12-11: `copier-org__copier-2646` removed.** It is one of the five held-out tasks (`HELDOUT.md`). No tuning run had used it.
+The set is now 19 tasks (F subset: 9). Its row is struck through below.
+
 All tuning happens on these 20 tasks and nothing else. The list is fixed by `scripts/select_tuning.py` (seed `20261207`)
 and must be committed before the first tuning run.
 
@@ -27,7 +30,7 @@ Every task in the dataset is labelled `difficulty = "medium"`, so the label carr
 |---|---|---|---|---|---|---|---|
 | 1 | F | small | 2026-02-01 | 13 | 2 | 1 | scikit-learn__scikit-learn-33168 |
 | 2 | F | medium | 2026-03-22 | 17 | 1 | 1 | pgmpy__pgmpy-3137 |
-| 3 | F | large | 2026-04-30 | 61 | 2 | 1 | copier-org__copier-2646 |
+| ~~3~~ | ~~F~~ | ~~large~~ | ~~2026-04-30~~ | ~~61~~ | ~~2~~ | ~~1~~ | ~~copier-org__copier-2646~~ (held out) |
 | 4 | F | small | 2026-02-09 | 10 | 1 | 2 | keras-team__keras-22138 |
 | 5 | F | medium | 2026-02-09 | 29 | 2 | 1 | pandas-dev__pandas-64092 |
 | 6 | F | large | 2026-02-22 | 171 | 8 | 28 | jmcgeheeiv__pyfakefs-1286 |

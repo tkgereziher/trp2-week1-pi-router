@@ -65,7 +65,7 @@ DRY_RUN=1 scripts/run_config.sh D              # validate only
 | Config | What runs | Settings |
 |---|---|---|
 | A | Pi pinned to Sonnet 5.5, default effort (baseline) | `configs/A.env` |
-| B | Pi pinned to Gemini 3.1 Flash-Lite | `configs/B.env` |
+| B | Pi pinned to Gemini 3.5 Flash-Lite | `configs/B.env` |
 | C | pi-jev-router: **skipped** (no Vercel AI Gateway key for Jev) | `configs/C.env` |
 | D | Pi + router, engine 1 (rules) | `configs/D.env` |
 | E | Pi + router, engine 2 (logreg) | `configs/E.env` |

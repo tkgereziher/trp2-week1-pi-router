@@ -7,7 +7,7 @@
 # Change this file through a pull request, bump `version`, and run
 # `scripts/replay.py` over past traces before merging (see REPLAY.md).
 
-version: 1.1.0
+version: 1.2.0
 
 # Routing on or off. When off, every call uses `pinned` below, exactly
 # like plain Pi. Engineers can also turn it off for their own session
@@ -22,12 +22,14 @@ pinned:
 
 # Tiers, cheapest first. A "tier" is a model plus how hard it thinks.
 # Only models listed here may ever be chosen. Pool: two models from two
-# providers; Sonnet 5.5 costs 8x Flash-Lite per input token, 6.7x per output.
+# providers; Sonnet 5.5 costs 6.7x Flash-Lite per input token, 4x per output
+# (Pi 1.8.0 registry prices). Flash-Lite is 3.5, not 3.1: 3.1 returned HTTP 503
+# on 2026-12-07 and again on 2026-12-11.
 # The middle tier is the same model as the top one at lower effort, so moving
 # between them changes effort only, never the model.
 tiers:
   - name: economy
-    model: google/gemini-3.1-flash-lite
+    model: google/gemini-3.5-flash-lite
     effort: low
   - name: standard
     model: anthropic/claude-sonnet-5-5

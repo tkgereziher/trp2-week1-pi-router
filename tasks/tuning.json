@@ -20,16 +20,6 @@
   "stratum": "medium"
  },
  {
-  "task": "copier-org__copier-2646",
-  "repo": "copier-org/copier",
-  "created": "2026-04-30",
-  "files": 2,
-  "lines": 61,
-  "fail_to_pass": 1,
-  "interface": false,
-  "stratum": "large"
- },
- {
   "task": "keras-team__keras-22138",
   "repo": "keras-team/keras",
   "created": "2026-02-09",

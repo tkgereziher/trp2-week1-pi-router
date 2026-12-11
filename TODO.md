@@ -24,9 +24,9 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 
 ## Thursday 2026-12-10: fix, tune, pick Best
 
-- [ ] Retry Gemini Flash-Lite (HTTP 503 on Monday). **B depends on it.** If it keeps failing, pick another cheap model, ≥2 providers, ≥3× price gap
-- [ ] Fix switch-cost model: price new tokens as cache writes where the provider charges a write premium (Monday finding, `runs/monday-pi-sonnet`); re-check estimates against reported usage
-- [ ] Policy validation: reject missing or misspelled `step_up` / `step_down` / `no_switch` keys (gap named in PREDICTIONS.md)
+- [x] Retry Gemini Flash-Lite: 3.1 still HTTP 503 on 2026-12-11, so B and the economy tier now use **Gemini 3.5 Flash-Lite** (answers in ~1.2 s; Sonnet 5.5 is 6.7× its input price, 4× output). `configs/B.env`, `policy/router-policy.yaml` v1.2.0
+- [~] Fix switch-cost model: new tokens priced as cache writes where the provider charges a write premium (`plugin/src/cost.ts`, test 11). Still to do: re-check estimates against reported usage from the tuning runs
+- [x] Policy validation: missing or misspelled `step_up` / `step_down` / `no_switch` keys are rejected at load (`plugin/src/policy.ts`, test 12)
 - [ ] Docker Desktop memory to ≥16 GB so 2 trials can run at once (held-out timeline)
 - [ ] Pre-build tuning task images (no API cost)
 - [ ] Tuning runs (stay out of RESULTS.md): D and E on a handful of tuning tasks, plus A and B on the same tasks for reference
@@ -36,7 +36,7 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 
 ## Friday 2026-12-11: held-out
 
-- [ ] 🔒 Commit the program team's list **unchanged** as `HELDOUT.md` (waiting for the list)
+- [x] Program team's list committed unchanged as `HELDOUT.md` (+ `tasks/heldout.txt`). `copier-org__copier-2646` was also in the tuning set: removed from it before any tuning run (`tasks/TUNING.md`). 4 of 5 are `_interface` tasks, which tuning excluded → KNOWN_GAPS
 - [ ] Run A, B and Best on every held-out id; re-run infrastructure failures
 - [ ] Commit `runs/` (A, B, Best: test result, reported usage, Best receipts) and `traces/` (Best decisions)
 

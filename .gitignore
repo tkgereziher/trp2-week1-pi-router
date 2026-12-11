@@ -10,3 +10,4 @@ cache/
 
 # Per-configuration settings (no secrets) are tracked; keys stay in the root .env.
 !configs/*.env
+data/

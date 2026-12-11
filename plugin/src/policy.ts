@@ -62,6 +62,26 @@ export function validatePolicy(p: Policy): void {
   for (const s of p.sensitive_paths ?? []) check(s.min_tier, `sensitive_paths ${s.pattern}`);
   if (!(p.engine_min_confidence >= 0 && p.engine_min_confidence <= 1)) errs.push("engine_min_confidence must be 0..1");
   if (!(p.cost_ceiling_per_task_usd > 0)) errs.push("cost_ceiling_per_task_usd must be > 0");
+  // The switch rules read these sections key by key. A missing or misspelled key reads as
+  // undefined, every comparison with undefined is false, and the rule would silently never fire.
+  const sections: Record<string, string[]> = {
+    step_up: ["failed_commands_in_a_row", "failing_test_runs", "same_file_edits", "turns_without_progress"],
+    step_down: ["clean_turns_in_a_row", "require_cache_cold_or_payback_within_calls"],
+    no_switch: ["min_turns_between_switches", "payback_horizon_calls"],
+  };
+  for (const [sec, keys] of Object.entries(sections)) {
+    const v = (p as unknown as Record<string, unknown>)[sec];
+    if (v === null || typeof v !== "object" || Array.isArray(v)) {
+      errs.push(`${sec} section missing`);
+      continue;
+    }
+    const obj = v as Record<string, unknown>;
+    for (const k of keys) {
+      const n = obj[k];
+      if (!(typeof n === "number" && Number.isFinite(n) && n >= 0)) errs.push(`${sec}.${k} missing or not a number >= 0`);
+    }
+    for (const k of Object.keys(obj)) if (!keys.includes(k)) errs.push(`${sec}.${k} is not a known key (misspelled?)`);
+  }
   if (errs.length) throw new Error(`Invalid router policy: ${errs.join("; ")}`);
 }
 

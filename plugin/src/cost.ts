@@ -1,11 +1,14 @@
 // Switch-cost model. Prices the NEXT call if we stay vs if we switch, from the
 // current prefix size, whether each model's cache is still warm, and prices.
 //
-//   stay   = prefix * (warm ? cacheRead : writeOrInput(from)) + newIn * input(from) + out * output(from)
-//   switch = prefix * writeOrInput(to)                        + newIn * input(to)   + out * output(to)
+//   stay   = prefix * (warm ? cacheRead : writeOrInput(from)) + newIn * writeOrInput(from) + out * output(from)
+//   switch = prefix * writeOrInput(to)                        + newIn * writeOrInput(to)   + out * output(to)
 //
 // writeOrInput = cacheWrite if the provider charges a write premium, else input
 // (OpenAI/Gemini implicit caching bill the first write as ordinary input).
+// New input tokens are priced as cache writes too: Pi puts the cache breakpoint at the end of
+// the prompt, so on Anthropic every new token is written to the cache at the write premium
+// (Monday finding, runs/monday-pi-sonnet: reported cacheWrite > 0 on every call).
 import type { CacheState, CostEstimate, Prices } from "./types.js";
 
 const M = 1_000_000;
@@ -30,7 +33,7 @@ export interface CallShape {
 
 export function callCostUsd(p: Prices, shape: CallShape, warm: boolean): number {
   const prefixRate = warm ? p.cacheRead : writeOrInput(p);
-  return (shape.prefixTokens * prefixRate + shape.newInputTokens * p.input + shape.outputTokens * p.output) / M;
+  return (shape.prefixTokens * prefixRate + shape.newInputTokens * writeOrInput(p) + shape.outputTokens * p.output) / M;
 }
 
 export function estimateSwitch(

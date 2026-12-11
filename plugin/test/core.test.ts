@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { estimateSwitch, isWarm } from "../src/cost.js";
-import { decide, floorFor, globToRegExp, loadPolicy, type DecideInput } from "../src/policy.js";
+import { callCostUsd, estimateSwitch, isWarm } from "../src/cost.js";
+import { decide, floorFor, globToRegExp, loadPolicy, validatePolicy, type DecideInput, type Policy } from "../src/policy.js";
 import { rulesEngine } from "../src/engines/rules.js";
 import { makeLogRegEngine } from "../src/engines/logreg.js";
 import { SignalTracker, exitCodeOf } from "../src/signals.js";
@@ -124,4 +124,30 @@ test("signal tracker counts failures, tests, edits and progress", () => {
   assert.equal(f.maxSameFileEdits, 1);
   assert.equal(f.turnsWithoutProgress, 0);
   assert.equal(exitCodeOf({ details: { exitCode: 2 } }), 2);
+});
+
+test("new input tokens are priced as cache writes where the provider charges a write premium", () => {
+  const anth: Prices = { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheTtlSec: 300, source: "t" };
+  const gem: Prices = { input: 0.3, output: 2.5, cacheRead: 0.03, cacheWrite: 0, cacheTtlSec: 300, source: "t" };
+  const shape = { prefixTokens: 10_000, newInputTokens: 1_000, outputTokens: 100 };
+  // warm: 10k * 0.1 + 1k * 2.5 (write, not 2.0 input) + 100 * 10 = 4500 per Mtok-unit
+  assert.equal(Math.round(callCostUsd(anth, shape, true) * 1e6), 4_500);
+  // no write premium: new tokens at the plain input price
+  assert.equal(Math.round(callCostUsd(gem, shape, true) * 1e6), 300 + 300 + 250);
+});
+
+test("policy validation rejects missing or misspelled switch keys", () => {
+  const clone = (): Policy => JSON.parse(JSON.stringify(policy));
+  assert.doesNotThrow(() => validatePolicy(clone()));
+  const missing = clone();
+  delete (missing as unknown as { no_switch?: unknown }).no_switch;
+  assert.throws(() => validatePolicy(missing), /no_switch section missing/);
+  const typo = clone();
+  const su = typo.step_up as unknown as Record<string, number>;
+  su.failed_command_in_a_row = su.failed_commands_in_a_row;
+  delete su.failed_commands_in_a_row;
+  assert.throws(() => validatePolicy(typo), /step_up\.failed_commands_in_a_row missing.*step_up\.failed_command_in_a_row is not a known key/);
+  const bad = clone();
+  (bad.step_down as unknown as Record<string, unknown>).clean_turns_in_a_row = "three";
+  assert.throws(() => validatePolicy(bad), /step_down\.clean_turns_in_a_row missing or not a number/);
 });
