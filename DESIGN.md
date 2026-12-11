@@ -75,7 +75,7 @@ A `setModel` or `setThinkingLevel` call in `turn_start` takes effect on **that t
 
 Testing ran in five stages, ending on real coding tasks:
 
-1. **Unit tests:** 14 tests on the policy, cost model, engines, signals, validation and failover (`plugin/test/`).
+1. **Unit tests:** 16 tests on the policy, cost model, engines, signals, validation, failover and pacing (`plugin/test/`).
 2. **The mid-run experiment** above.
 3. **Real-size probes:** one request of about 33K tokens per model, ending in a tool call (`runs/probes/`).
 4. **End-to-end Harbor smoke runs** on Monday.
