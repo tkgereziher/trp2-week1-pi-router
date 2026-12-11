@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
 import { actualCostUsd, estimateSwitch } from "./cost.js";
-import { decide, loadPolicy, pinnedTier, type Policy } from "./policy.js";
+import { decide, errorKind, failoverTarget, loadPolicy, pinnedTier, tierIndex, type Policy } from "./policy.js";
 import { SignalTracker } from "./signals.js";
 import { TraceWriter } from "./trace.js";
 import { rulesEngine } from "./engines/rules.js";
@@ -65,6 +65,8 @@ interface CallRecord {
   cacheRead: number;
   cacheWrite: number;
   costUsd: number;
+  /** what the provider billed: 0 on a free tier (policy free_tier_providers), else costUsd */
+  billedUsd: number;
   /** provider returned an error (stopReason "error"): no work was done */
   failed?: boolean;
 }
@@ -91,6 +93,12 @@ export default function router(pi: ExtensionAPI) {
   let decideMsTotal = 0;
   let subtasksRun = 0;
   let switches = 0;
+  // Provider failover (routing on only): consecutive provider errors per model, and models cooling down.
+  const errorsInARow: Record<string, number> = {};
+  const coolingUntil: Record<string, number> = {};
+  let failovers = 0;
+  const failoverCfg = () => ({ after: policy.failover?.after_errors ?? 2, cooldownMs: (policy.failover?.cooldown_seconds ?? 300) * 1000 });
+  const isFree = (model: string) => (policy.free_tier_providers ?? []).includes(splitModel(model).provider);
 
   const prices = (ctx: ExtensionContext, model: string): Prices => {
     const { provider, id } = splitModel(model);
@@ -156,6 +164,9 @@ export default function router(pi: ExtensionAPI) {
       subtasks: subtasksRun,
       model_mix: mix,
       cost_usd: round(spentUsd),
+      reference_cost_usd: round(spentUsd),
+      actual_spend_usd: round(calls.reduce((a, c) => a + c.billedUsd, 0)),
+      failovers,
       cache_hit_rate: inTok ? round(cached / inTok) : 0,
       est_cost_if_pinned_usd: round(pinnedEst),
       est_cost_if_pinned_label: `ESTIMATE: same tokens and cache pattern repriced at ${ref}; a pinned run would take a different path`,
@@ -174,7 +185,7 @@ export default function router(pi: ExtensionAPI) {
       `Router receipt (${r.engine}, policy ${r.policy_version}${r.routing_enabled ? "" : ", routing OFF"})`,
       `  ${r.calls} model calls${r.failed_calls ? ` (+${r.failed_calls} failed with a provider error, no work done)` : ""}, ${r.switches} switches, ${r.subtasks} sub-tasks`,
       `  model mix: ${mix || "none"}`,
-      `  cost: $${r.cost_usd.toFixed(4)}   cache hit rate: ${(r.cache_hit_rate * 100).toFixed(1)}%`,
+      `  actual spend: $${r.actual_spend_usd.toFixed(4)}   reference cost (list prices): $${r.reference_cost_usd.toFixed(4)}   failovers: ${r.failovers}   cache hit rate: ${(r.cache_hit_rate * 100).toFixed(1)}%`,
       `  pinned to ${policy.pinned.model}: ~$${r.est_cost_if_pinned_usd.toFixed(4)} (estimate)`,
       `  router decision time: ${r.router_decide_ms_total.toFixed(1)} ms total`,
     ].join("\n");
@@ -230,6 +241,11 @@ export default function router(pi: ExtensionAPI) {
     } else {
       d = decide(policy, { currentTier: currentTier.name, features, touchedPaths: signals.touched, advice, routingEnabled: enabled, recentLatencyMs: latencyByTier, estimate: est });
     }
+    // A model that just failed over stays out of use until its cooldown ends.
+    if (enabled && !manualPin && (coolingUntil[d.tier.model] ?? 0) > now && d.tier.model !== curModel) {
+      const keep = policy.tiers.find((t) => t.model === curModel && !((coolingUntil[t.model] ?? 0) > now)) ?? currentTier;
+      d = { ...d, tier: keep, rule: "no_switch:provider_cooling", explanation: `${d.tier.model} failed with provider errors and is cooling down until ${new Date(coolingUntil[d.tier.model]).toISOString()}; staying on ${keep.model}.` };
+    }
     // The first decision moves Pi from its launch model onto the policy's start tier.
     // That is a placement, not a routing switch: label it so traces don't read "stay" next to a model change.
     if (firstDecision && enabled && !manualPin && d.rule.startsWith("stay") || firstDecision && d.rule.startsWith("no_switch")) {
@@ -275,10 +291,13 @@ export default function router(pi: ExtensionAPI) {
     const served = m.provider && m.model ? `${m.provider}/${m.model}` : modelKey(ctx.model);
     const u = m.usage;
     const p = prices(ctx, served);
-    const cost = u.cost?.total ?? actualCostUsd(p, u);
+    // Reference cost: the same tokens at published list prices (policy overrides first, then Pi's catalog).
+    // Billed: what the provider charges, which is $0 on a free tier. Pi's own figure is kept for comparison.
+    const cost = actualCostUsd(p, u);
+    const billed = isFree(served) ? 0 : cost;
     const latency = pendingDecision ? Date.now() - pendingDecision.startedAt : 0;
     spentUsd += cost;
-    calls.push({ model: served, tier: currentTier?.name ?? "?", latencyMs: latency, input: u.input ?? 0, output: u.output ?? 0, cacheRead: u.cacheRead ?? 0, cacheWrite: u.cacheWrite ?? 0, costUsd: cost, failed: m.stopReason === "error" });
+    calls.push({ model: served, tier: currentTier?.name ?? "?", latencyMs: latency, input: u.input ?? 0, output: u.output ?? 0, cacheRead: u.cacheRead ?? 0, cacheWrite: u.cacheWrite ?? 0, costUsd: cost, billedUsd: billed, failed: m.stopReason === "error" });
     if (m.stopReason !== "error") cache.lastCallAt[served] = Date.now();
     lastPrefix = (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
     trace.write("usage", {
@@ -286,11 +305,36 @@ export default function router(pi: ExtensionAPI) {
       decided_model: pendingDecision?.decidedModel ?? null,
       served_model: served,
       served_matches_decision: pendingDecision ? pendingDecision.decidedModel === served : null,
-      usage: { input: u.input, output: u.output, cache_read: u.cacheRead, cache_write: u.cacheWrite, reasoning: u.reasoning, cost_usd: round(cost) },
+      usage: { input: u.input, output: u.output, cache_read: u.cacheRead, cache_write: u.cacheWrite, reasoning: u.reasoning, cost_usd: round(cost), reference_cost_usd: round(cost), billed_usd: round(billed), pi_reported_cost_usd: u.cost?.total ?? null, price_source: p.source },
       latency_ms: latency,
       stop_reason: m.stopReason,
       provider_error: m.stopReason === "error" ? String(m.errorMessage ?? "").slice(0, 300) : undefined,
     });
+    if (m.stopReason !== "error") {
+      errorsInARow[served] = 0;
+      return;
+    }
+    // Pi retries the call itself (3 tries, backoff from 2 s). Switching the model here makes its
+    // next try go to the other provider. 413 (request too big) never helps to retry: fail over at once.
+    const kind = errorKind(String(m.errorMessage ?? ""));
+    errorsInARow[served] = (errorsInARow[served] ?? 0) + 1;
+    const { after, cooldownMs } = failoverCfg();
+    if (!enabled || manualPin || kind === "other" || (kind !== "413" && errorsInARow[served] < after)) return;
+    const cur = currentTier ? tierIndex(policy, currentTier.name) : 0;
+    const target = failoverTarget(policy, served, cur, (m2) => (coolingUntil[m2] ?? 0) > Date.now());
+    coolingUntil[served] = Date.now() + cooldownMs;
+    if (!target) {
+      trace.write("event", { event: "failover_unavailable", from_model: served, error_kind: kind, errors_in_a_row: errorsInARow[served] });
+      return;
+    }
+    const ok = await apply(ctx, target);
+    trace.write("event", { event: "failover", from_model: served, to_tier: target.name, to_model: target.model, error_kind: kind, errors_in_a_row: errorsInARow[served], cooldown_s: cooldownMs / 1000, applied: ok, why: kind === "413" ? "request too big for this provider; retrying cannot help" : `${errorsInARow[served]} provider errors in a row on ${served}` });
+    if (ok) {
+      currentTier = target;
+      failovers++;
+      switches++;
+      signals.onSwitch();
+    }
   });
 
   pi.on("tool_execution_start", async (e) => signals.onToolStart(e.toolCallId, e.toolName, e.args));
@@ -413,7 +457,7 @@ export default function router(pi: ExtensionAPI) {
       spentUsd += r.usage.costUsd;
       const { provider, id: mid } = splitModel(tier.model);
       pi.appendUsage({ kind: "subagent", provider, model: mid, usage: { input: r.usage.input, output: r.usage.output, cacheRead: r.usage.cacheRead, cacheWrite: r.usage.cacheWrite, totalTokens: r.usage.input + r.usage.output + r.usage.cacheRead + r.usage.cacheWrite, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: r.usage.costUsd } } as any, note: id });
-      calls.push({ model: tier.model, tier: tier.name, latencyMs: 0, input: r.usage.input, output: r.usage.output, cacheRead: r.usage.cacheRead, cacheWrite: r.usage.cacheWrite, costUsd: r.usage.costUsd });
+      calls.push({ model: tier.model, tier: tier.name, latencyMs: 0, input: r.usage.input, output: r.usage.output, cacheRead: r.usage.cacheRead, cacheWrite: r.usage.cacheWrite, costUsd: r.usage.costUsd, billedUsd: isFree(tier.model) ? 0 : r.usage.costUsd });
       trace.write("usage", { decision_id: id, served_model: tier.model, usage: { ...r.usage, cost_usd: round(r.usage.costUsd) }, exit_code: r.exitCode });
       const text = r.exitCode === 0 ? r.finalText || "(child produced no text)" : `Sub-task failed (exit ${r.exitCode}). ${r.stderrTail}`;
       return { content: [{ type: "text", text }], details: { decision_id: id, model: tier.model, usage: r.usage } };

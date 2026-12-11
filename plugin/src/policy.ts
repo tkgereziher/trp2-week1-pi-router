@@ -41,6 +41,28 @@ export interface Policy {
   effort_change_cache: Record<string, "full" | "system_only" | "none">;
   price_overrides: Record<string, Partial<{ input: number; output: number; cacheRead: number; cacheWrite: number; why: string }>>;
   reference_model: string;
+  /** Providers whose calls are billed at $0 (free tiers). Reference cost is still computed at list price. */
+  free_tier_providers?: string[];
+  /** Switch provider after this many provider errors in a row (413: at once), and rest the failed model. */
+  failover?: { after_errors: number; cooldown_seconds: number };
+}
+
+/** Classifies a provider error message the way the failover rule needs it. */
+export function errorKind(msg: string): "413" | "429" | "503" | "other" {
+  if (/\b413\b|too large|request entity/i.test(msg)) return "413";
+  if (/\b429\b|rate.?limit|quota|resource.?exhausted/i.test(msg)) return "429";
+  if (/\b50[0-9]\b|overloaded|unavailable|high demand/i.test(msg)) return "503";
+  return "other";
+}
+
+/** The tier to fail over to: another provider, not cooling down, nearest to the current tier (ties go up). */
+export function failoverTarget(p: Policy, fromModel: string, currentIndex: number, cooling: (model: string) => boolean): Tier | undefined {
+  const provider = fromModel.slice(0, fromModel.indexOf("/"));
+  const others = p.tiers
+    .map((t, i) => ({ t, i }))
+    .filter(({ t }) => t.model.slice(0, t.model.indexOf("/")) !== provider && !cooling(t.model));
+  others.sort((a, b) => Math.abs(a.i - currentIndex) - Math.abs(b.i - currentIndex) || b.i - a.i);
+  return others[0]?.t;
 }
 
 export function loadPolicy(path: string): Policy {

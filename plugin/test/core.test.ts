@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { callCostUsd, estimateSwitch, isWarm } from "../src/cost.js";
-import { decide, floorFor, globToRegExp, loadPolicy, validatePolicy, type DecideInput, type Policy } from "../src/policy.js";
+import { decide, errorKind, failoverTarget, floorFor, globToRegExp, loadPolicy, validatePolicy, type DecideInput, type Policy } from "../src/policy.js";
 import { rulesEngine } from "../src/engines/rules.js";
 import { makeLogRegEngine } from "../src/engines/logreg.js";
 import { SignalTracker, exitCodeOf } from "../src/signals.js";
@@ -150,4 +150,22 @@ test("policy validation rejects missing or misspelled switch keys", () => {
   const bad = clone();
   (bad.step_down as unknown as Record<string, unknown>).clean_turns_in_a_row = "three";
   assert.throws(() => validatePolicy(bad), /step_down\.clean_turns_in_a_row missing or not a number/);
+});
+
+test("provider errors are classified for failover", () => {
+  assert.equal(errorKind("413 Request Entity Too Large"), "413");
+  assert.equal(errorKind("429 Rate limit exceeded: free-models-per-day"), "429");
+  assert.equal(errorKind("RESOURCE_EXHAUSTED: quota"), "429");
+  assert.equal(errorKind("503 This model is currently experiencing high demand"), "503");
+  assert.equal(errorKind("400 invalid tool schema"), "other");
+});
+
+test("failover goes to the nearest tier on the other provider, skipping cooling models", () => {
+  // policy: economy = openrouter, standard + frontier = google
+  const fromCheap = failoverTarget(policy, policy.tiers[0].model, 0, () => false);
+  assert.equal(fromCheap?.name, "standard");
+  const fromTop = failoverTarget(policy, policy.tiers[2].model, 2, () => false);
+  assert.equal(fromTop?.name, "economy");
+  assert.equal(failoverTarget(policy, policy.tiers[2].model, 2, () => true), undefined);
+  assert.equal(policy.free_tier_providers?.includes("openrouter"), true);
 });

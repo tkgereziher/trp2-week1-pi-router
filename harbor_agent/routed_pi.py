@@ -20,6 +20,7 @@ back into the trial directory (runs/<job>/<trial>/agent/router/).
 from __future__ import annotations
 
 import json
+import os
 import shlex
 from pathlib import Path
 from typing import Literal
@@ -55,6 +56,20 @@ class RoutedPi(Pi):
     # Without this, `-m gemini/...` launches `pi --provider gemini`, which Pi does not know
     # (its Google provider is `google`, keyed by GEMINI_API_KEY).
     _PI_PROVIDER_NAMES = {"gemini": "google"}
+
+    # Harbor gives Pi only the launch provider's key. A routed run (D/E/Best) also calls the
+    # other provider in the policy pool, so its key is added to the trial's exec env here.
+    # Values come from the host environment (`harbor run --env-file .env`); they are applied
+    # per exec by Harbor's Trial and are not written to the job config under runs/.
+    _ROUTING_KEY_NAMES = ("GEMINI_API_KEY", "OPENROUTER_API_KEY")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.options.router_mode == "route":
+            for name in self._ROUTING_KEY_NAMES:
+                value = os.environ.get(name)
+                if value and name not in self._extra_env:
+                    self._extra_env[name] = value
 
     @classmethod
     def resolve_model_connection_config(cls, model_name, resolve_env, **options):  # type: ignore[override]

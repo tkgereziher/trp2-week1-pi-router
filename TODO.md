@@ -24,10 +24,16 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 
 ## Thursday 2026-12-10: fix, tune, pick Best
 
-- [x] Retry Gemini Flash-Lite: 3.1 still HTTP 503 on 2026-12-11, so B and the economy tier now use **Gemini 3.5 Flash-Lite** (answers in ~1.2 s; Sonnet 5.5 is 6.7× its input price, 4× output). `configs/B.env`, `policy/router-policy.yaml` v1.2.0
+- [x] **$0 rule (tutors' guide, 2026-12-11): new pair, policy v2.0.0.** A = Gemini 3.6 Flash (Google direct, free tier, $0.75/$3.75), B = Nemotron 3.5 Super VL `:free` (OpenRouter, reference $0.15/$0.47): 5× input, 8× output. Rejected: Hydrogen and 3.1 Flash-Lite (503), Sonnet (paid)
+- [x] Receipts and traces report actual spend ($0 on `free_tier_providers`) next to reference cost at list price (`plugin/src/index.ts`)
+- [x] Provider failover (routing on only): 2 errors in a row (429/503) or one 413 → nearest tier on the other provider, failed model rests 300 s, `failover` event logged (`plugin/src/policy.ts`, tests 13–14)
+- [x] Adapter passes both providers' keys into routed trials at run time only, not into `runs/` (`harbor_agent/routed_pi.py`)
+- [ ] OpenRouter key in `.env` (user); then one real ~33K-token Pi request + a tool call on each model before any run
+- [ ] Gemini key's project confirmed free tier, no billing (user)
+- [ ] KNOWN_GAPS: Monday's paid Sonnet smoke run ($0.0207) predates the $0 rule
 - [~] Fix switch-cost model: new tokens priced as cache writes where the provider charges a write premium (`plugin/src/cost.ts`, test 11). Still to do: re-check estimates against reported usage from the tuning runs
 - [x] Policy validation: missing or misspelled `step_up` / `step_down` / `no_switch` keys are rejected at load (`plugin/src/policy.ts`, test 12)
-- [ ] Docker Desktop memory to ≥16 GB so 2 trials can run at once (held-out timeline)
+- [~] Docker Desktop running (16 CPUs) but memory 8 GB; ≥16 GB needed for 2 trials at once
 - [ ] Pre-build tuning task images (no API cost)
 - [ ] Tuning runs (stay out of RESULTS.md): D and E on a handful of tuning tasks, plus A and B on the same tasks for reference
 - [ ] Results script: per-config figures from `runs/` and traces; flags "every call failed with a provider error" trials as infrastructure failures to re-run

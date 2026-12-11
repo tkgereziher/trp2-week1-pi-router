@@ -7,7 +7,7 @@
 # Change this file through a pull request, bump `version`, and run
 # `scripts/replay.py` over past traces before merging (see REPLAY.md).
 
-version: 1.2.0
+version: 2.0.0
 
 # Routing on or off. When off, every call uses `pinned` below, exactly
 # like plain Pi. Engineers can also turn it off for their own session
@@ -17,25 +17,29 @@ routing_enabled: true
 # The single model used when routing is off (configuration A's model, at Pi's
 # default effort, which is "medium" in Pi 1.8.0).
 pinned:
-  model: anthropic/claude-sonnet-5-5
+  model: google/gemini-3.6-flash
   effort: medium
 
 # Tiers, cheapest first. A "tier" is a model plus how hard it thinks.
 # Only models listed here may ever be chosen. Pool: two models from two
-# providers; Sonnet 5.5 costs 6.7x Flash-Lite per input token, 4x per output
-# (Pi 1.8.0 registry prices). Flash-Lite is 3.5, not 3.1: 3.1 returned HTTP 503
-# on 2026-12-07 and again on 2026-12-11.
+# providers, both on free tiers, so actual spend is $0 (brief rule since 2026-12-11).
+# Reference prices per 1M tokens, checked 2026-12-11:
+#   google/gemini-3.6-flash                    $0.75 in / $3.75 out (Pi 1.8.0 catalog)
+#   openrouter/nvidia/nemotron-3.5-super-vl    $0.15 in / $0.47 out (OpenRouter list price of the paid route)
+# Gap: 5.0x on input, 8.0x on output (the brief asks for at least 3x on both).
+# Rejected on 2026-12-11: gemini-4-hydrogen (HTTP 503 twice), gemini-3.1-flash-lite (503 since 12-07),
+# anthropic/claude-sonnet-5-5 (paid: breaks the $0 rule).
 # The middle tier is the same model as the top one at lower effort, so moving
 # between them changes effort only, never the model.
 tiers:
   - name: economy
-    model: google/gemini-3.5-flash-lite
+    model: openrouter/nvidia/nemotron-3.5-super-vl:free
     effort: low
   - name: standard
-    model: anthropic/claude-sonnet-5-5
+    model: google/gemini-3.6-flash
     effort: low
   - name: frontier
-    model: anthropic/claude-sonnet-5-5
+    model: google/gemini-3.6-flash
     effort: medium
 
 # Where a new task starts before there is any evidence about it.
@@ -106,10 +110,28 @@ cache_ttl_seconds_override:
 effort_change_cache:
   anthropic: system_only
   google: full
+  openrouter: none
 
 # Prices: taken from Pi 1.8.0's model catalog (USD per million tokens).
 # Put a model here only to override the catalog, and say why.
-price_overrides: {}
+price_overrides:
+  "openrouter/nvidia/nemotron-3.5-super-vl:free":
+    input: 0.15
+    output: 0.47
+    cacheRead: 0.02
+    why: ":free route is listed at $0; reference price is the paid route nvidia/nemotron-3.5-super-vl (OpenRouter, checked 2026-12-11)"
+
+# Providers billed at $0 for this project (free tiers). Every call still gets a
+# reference cost at the prices above; receipts report both.
+free_tier_providers: [google, openrouter]
+
+# Provider errors. Pi retries a failed call itself (3 tries, backoff 2 s, 4 s, 8 s).
+# With routing on, after this many errors in a row on one model (429 rate limit,
+# 503 overloaded), the router moves to the nearest tier on the OTHER provider and
+# rests the failed model. A 413 (request too big) moves at once: retrying cannot help.
+failover:
+  after_errors: 2
+  cooldown_seconds: 300
 
 # Reference model for "what this would cost Copperline today", used to
 # reprice every result as a labelled estimate.
