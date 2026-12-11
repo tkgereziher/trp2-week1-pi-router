@@ -12,6 +12,7 @@
 # router traces and receipts to runs/<job>/<trial>/agent/router/.
 # Env: DRY_RUN=1 validates without running anything; N_CONCURRENT (default 1: each task
 # asks for 8 GB; Docker here has 16 GB, so 2 fit); MAX_TURNS caps model calls per task.
+# ENV_FILE (default .env) picks the key file, e.g. to use a second key per provider.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,7 +36,8 @@ TASKS="${2:-${DEFAULT_TASKS:-tasks/tuning.txt}}"
 SAMPLES="${3:-1}"
 LABEL="${4:-$(basename "$TASKS" .txt)}"
 [ -f "$TASKS" ] || { echo "Task list not found: $TASKS" >&2; exit 2; }
-[ -f .env ] || { echo "Missing .env with provider keys (see README)" >&2; exit 2; }
+ENV_FILE="${ENV_FILE:-.env}"
+[ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE with provider keys (see README)" >&2; exit 2; }
 
 # Harbor CLI: Windows venv (Scripts/) or POSIX venv (bin/), else PATH.
 if [ -x .venv/Scripts/harbor ]; then HARBOR=.venv/Scripts/harbor
@@ -70,5 +72,5 @@ echo "  plugin: $(git rev-parse --short HEAD 2>/dev/null || echo '?') $(git diff
 
 export PYTHONPATH="$ROOT" PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 exec "$HARBOR" run -d "$DATASET" "${TASK_ARGS[@]}" "${AGENT_ARGS[@]}" \
-  --env-file .env -n "${N_CONCURRENT:-1}" -k "$SAMPLES" \
+  --env-file "$ENV_FILE" -n "${N_CONCURRENT:-1}" -k "$SAMPLES" \
   -o runs --job-name "$JOB" "${EXTRA[@]}"
