@@ -83,7 +83,9 @@ def trial_record(tdir: Path) -> dict | None:
     rec = json.loads(receipt.read_text(encoding="utf-8")) if receipt.exists() else {}
     switches = rec.get("switches", 0)
 
-    ok_calls = [c for c in calls if c.get("stop_reason") != "error"]
+    # Successful calls only: provider errors failed, and "aborted" is the turn the call cap cut off
+    # (0 output tokens, FAILURES.md F8). Neither is an answered LLM call.
+    ok_calls = [c for c in calls if c.get("stop_reason") not in ("error", "aborted")]
     cost = {"uncached_input": 0.0, "cached_input": 0.0, "output": 0.0}
     billed = 0.0
     tok_in = tok_cached = 0
@@ -122,7 +124,7 @@ def trial_record(tdir: Path) -> dict | None:
         "passed": reward is not None and float(reward) >= 1.0,
         "infra_failure": infra,
         "calls": len(ok_calls),
-        "failed_calls": len(calls) - len(ok_calls),
+        "failed_calls": sum(1 for c in calls if c.get("stop_reason") == "error"),
         "models": sorted({c.get("served_model") for c in ok_calls}),
         "switches": switches,
         "failovers": failovers,

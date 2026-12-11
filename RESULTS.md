@@ -19,7 +19,7 @@ the same request pacing and the same Pi retry budget (POLICY.md, "Request pacing
 
 | Config | Passed | Actual spend | Reference cost per passed task | of which cached in / uncached in / output | Cache hit rate | Median latency per LLM call | Median wall-clock per task | Switches |
 |---|---|---|---|---|---|---|---|---|
-| A | 1/5 | $0.00 | $0.3960 | $0.0478 / $0.2199 / $0.1284 | 68.5% | 2.7 s | 3.3 min | 0 (0 failover) |
+| A | 1/5 | $0.00 | $0.3960 | $0.0478 / $0.2199 / $0.1284 | 68.5% | 2.8 s | 3.3 min | 0 (0 failover) |
 | B | ⏳/5 | $0.00 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ | 0 (0 failover) |
 | Best | ⏳/5 | $0.00 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
 
@@ -67,7 +67,8 @@ Trials scored (the latest valid trial per task and configuration):
 ## How each figure is computed
 
 All from the router's per-call `usage` records (`<trial>/agent/router/router-trace.jsonl`) and Harbor's `result.json`,
-by `scripts/results.py`. Calls that ended in a provider error are excluded from cost, cache and latency figures.
+by `scripts/results.py`. Calls that ended in a provider error, and the one turn per trial that the call cap aborts
+(0 output tokens, FAILURES.md F8), are excluded from cost, cache and latency figures.
 
 | Figure | Definition |
 |---|---|

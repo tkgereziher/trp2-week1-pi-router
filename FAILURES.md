@@ -20,10 +20,26 @@ Every failure seen this week in the plugin, its harness and the free-tier setup.
 | F4 | 12-11 12:48 | A's copier trial was cut at 21 attempts, 8 of them failed | Harbor's `max_turns` extension counts every turn, including failed attempts that Pi retries, so provider outages used up the model's budget | The cap moved into the plugin and counts only successful calls (`64dfcde`) | `runs/aborted/A-heldout-20261211-154738` |
 | F5 | 12-11 13:00–13:15 | Three of A's five trials ended on a 429 | Gemini's free tier also caps **input tokens at 250,000 per minute**. Pi resends the whole conversation (40–60K tokens) on every call. This 429 also mentions billing, so Pi does not retry it | The pacer also counts input tokens per minute (`input_tokens_per_minute`, `bb7248a`). The three tasks were re-run; none of the re-runs ended on a provider error | `runs/A-heldout-20261211-155323` (flagged by `scripts/results.py`), re-runs in `runs/A-heldout-rerun-20261211-161745` |
 | F6 | 12-11 | The failover rule (2 errors in a row, or a 413) fires in `message_end`, after Pi has already decided whether to retry. On an error Pi will not retry, the switch comes too late | Design gap: the plugin cannot change Pi's retry classification | Not fixed. The pacer keeps the per-minute 429s from happening. Recorded in KNOWN_GAPS | F1 trace: `failover` event at the last line before `receipt` |
+| F7 | 12-11 18:06 | B's hermes-webui-330 trial: one call ended with `terminated: other side closed (UND_ERR_SOCKET)` | OpenRouter (or the network) closed the connection mid-response | None needed: Pi retried and the next call succeeded. The trial is valid (20 good calls, verifier ran) | `runs/B-heldout-20261211-204316/nesquena__hermes-webui-330_inter__kYyUDiV/agent/router/router-trace.jsonl` |
+| F8 | every capped trial | The trace and `scripts/results.py` report 21 calls for a trial capped at 20. After the 20th good call the plugin logs `call_cap` and aborts; Pi has already started one more turn, which ends `aborted` with 0 output tokens. The plugin's counter counts that aborted record as a good call, so a second `call_cap` says `good_calls: 21` | **Plugin accounting bug**: `goodCalls()` counts every non-error record, including `aborted` (`plugin/src/index.ts`). No prediction covers it | Not fixed: A ran with this code, and B and Best must run the same. No extra model work is done (0 output tokens), so cost is unaffected; call counts read one high. Recorded in KNOWN_GAPS | Every A and B trace: `call_cap` at 20, an `aborted` usage record with output 0, `call_cap` at 21 |
 
 ## Baselines and Best on the held-out tasks
 
 Every held-out failure below is a task the model did not solve within 20 successful calls: the verifier ran the task's tests and some failed. These are model results, not plugin failures, and they are in RESULTS.md.
 
-- **A (Gemini 3.5 Flash-Lite, pinned):** failed hermes-webui-330, pyinfra-1679, fusesoc-776 and ytmusicapi-909; passed copier-2646.
-- **B (Nemotron 3.5 Lightning, pinned)** and **Best (D):** filled in from the 2026-12-12 runs.
+Every trial below reached the 20-call cap. Test counts are from each trial's `verifier/test-stdout.txt`.
+
+| Task | A (Gemini 3.5 Flash-Lite, pinned) | B (Nemotron 3.5 Lightning, pinned) | Best (D) |
+|---|---|---|---|
+| hermes-webui-330 | ✗ 4 failed, 4 passed | ✗ 5 failed, 3 passed | ⏳ |
+| pyinfra-1679 | ✗ 3 failed, 10 passed | ✗ 3 failed, 10 passed | ⏳ |
+| copier-2646 | ✓ 7 passed | ⏳ (2026-12-12) | ⏳ |
+| fusesoc-776 | ✗ 1 failed, 14 passed | ⏳ (2026-12-12) | ⏳ |
+| ytmusicapi-909 | ✗ 1 collection error, no test ran | ⏳ (2026-12-12) | ⏳ |
+
+- **A:** `runs/A-heldout-20261211-155323/`, `runs/A-heldout-rerun-20261211-161745/`.
+- **B, so far:** `runs/B-heldout-20261211-204316/`, run 2026-12-11 17:43–18:09 UTC at commit `7f84499`. Every call went to
+  `nvidia/nemotron-3.5-lightning:free`, with no switch or failover (pinned). On both tasks B failed where A failed; on
+  pyinfra-1679 it failed the same three SSH-config tests as A (ConnectTimeout and ProxyJump). No plugin failure in these trials beyond F8's call count; F7 was
+  a provider socket error that Pi retried.
+- **B's other three tasks and Best (D) on all five:** run after the 2026-12-12 00:00 UTC OpenRouter reset.

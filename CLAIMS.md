@@ -44,7 +44,7 @@ not shown. Unit test numbers refer to `plugin/test/` in file order (16 tests, al
 | 16 | Pi 1.8.0 does not retry Gemini's free-tier 429s, per-minute ones included, because their text mentions "billing", which Pi treats as a lasting quota error. The task ends on the first one | High (seen four times) | FAILURES.md F1, F5; `runs/aborted/D-heldout-20261211-152752`, `runs/A-heldout-20261211-155323` (three trials, flagged by `scripts/results.py`) |
 | 17 | Gemini's free tier also limits input tokens per minute (250K), which an agent that resends a 40–60K-token conversation hits at about five calls a minute, well before the request limit | High | FAILURES.md F5; fixed by token pacing (`bb7248a`); no A re-run ended on a provider error |
 | 18 | Harbor's `max_turns` counts failed attempts that Pi retries, so provider outages consume the model's turn budget | High | FAILURES.md F4; `runs/aborted/A-heldout-20261211-154738` (21 attempts, 8 failed) |
-| 19 | The plugin's call cap lets one call through after it fires: `call_cap` is logged at 20 good calls, then again at 21 | High | Two `call_cap` events (`good_calls` 20 and 21) in each A trace; KNOWN_GAPS.md |
+| 19 | The call cap holds at 20 successful calls, but the plugin's counter counts the aborted 21st turn (0 output tokens) as a good call, so traces and receipts report 21 | High | In every A and B trace: `call_cap` at 20, an `aborted` usage record with output 0, `call_cap` at 21; FAILURES.md F8 |
 
 ## Weakest claims
 
