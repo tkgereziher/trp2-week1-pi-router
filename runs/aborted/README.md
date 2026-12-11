@@ -12,3 +12,15 @@ and ends the task without retrying (`pi-ai/dist/utils/retry.js`, NON_RETRYABLE_P
 
 Fix (commit after this file): request pacing in the plugin, at most 4 requests per minute to Gemini and
 16 to Nemotron, in every configuration; and A and D run one at a time. See FAILURES.md.
+
+## Model pair changed twice on 2026-12-11; these runs used earlier pairs
+
+- `B-heldout-day1-20261211-150919` (policy v2.0.0, B = Nemotron 3.5 Super VL `:free`): 0/2 on
+  pyinfra-1679 and hermes-webui-330, 21 calls each, $0 actual. Valid runs, but of a model that is no
+  longer B, so not in RESULTS.md.
+- `A-heldout-t1-20261211-153943` (A = Gemini 3.6 Flash): ended on its first call. Gemini 3.6 Flash's
+  free tier allows **20 requests a day** per project (429 `GenerateRequestsPerDayPerProjectPerModel-FreeTier`,
+  value 20); the probes and the aborted A/D runs had used them up.
+
+Policy v3.0.0 moved A to Gemini 3.5 Flash-Lite (free tier reported at 15/min, 500/day) and B to Nemotron
+3.5 Lightning `:free` (12x cheaper on input, 25x on output). All results in RESULTS.md use v3.0.0.

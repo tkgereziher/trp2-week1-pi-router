@@ -1,0 +1,23 @@
+Config A: Pi pinned to Gemini 3.6 Flash (default effort)
+  tasks: tasks/heldout-t1.txt (1 tasks) x 1 sample(s)   job: runs/A-heldout-t1-20261211-153943
+  plugin: 32490b7 
+  1/1 Mean: 0.000 ---------------------------------------- 0:00:37 0:00:00
+swe-rebench/swe-rebench-leaderboard • pi • gemini-3.6-flash
+┌────────┬────────────┬───────┐
+│ Trials │ Exceptions │  Mean │
+├────────┼────────────┼───────┤
+│      1 │          0 │ 0.000 │
+└────────┴────────────┴───────┘
+
+┌────────┬───────┐
+│ Reward │ Count │
+├────────┼───────┤
+│ 0.0    │     1 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 37s
+Results written to runs\A-heldout-t1-20261211-153943\result.json
+Inspect results by running `harbor view runs`
+Share results by running `harbor upload runs\A-heldout-t1-20261211-153943`
+

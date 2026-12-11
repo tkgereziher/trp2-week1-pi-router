@@ -1,0 +1,3 @@
+Config D: Pi + router, engine 1 (rules)
+  tasks: tasks/heldout-t1.txt (1 tasks) x 1 sample(s)   job: runs/D-heldout-t1-20261211-154053
+  plugin: 32490b7 

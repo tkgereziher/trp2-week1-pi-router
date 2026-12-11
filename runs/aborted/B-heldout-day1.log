@@ -1,0 +1,26 @@
+Config B: Pi pinned to Nemotron 3.5 Super VL, OpenRouter :free (default effort)
+  tasks: tasks/heldout-b-day1.txt (2 tasks) x 1 sample(s)   job: runs/B-heldout-day1-20261211-150919
+  plugin: 6eda544 
+15:09:44 - LiteLLM:WARNING: get_model_cost_map.py:448 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: error fetching https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: upstream request timed out: deadline has elapsed. Falling back to local backup.
+15:10:05 - LiteLLM:WARNING: fetch.rs:87 - LiteLLM: model cost map fetch attempt 2/3 failed (error fetching https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: upstream request timed out: deadline has elapsed); retrying in 5.6s
+15:10:35 - LiteLLM:WARNING: get_model_cost_map.py:398 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json after 3 attempts; keeping local backup
+  2/2 Mean: 0.000 ---------------------------------------- 0:17:35 0:00:00
+swe-rebench/swe-rebench-leaderboard • pi • nvidia/nemotron-3.5-super-vl:free
+┌────────┬────────────┬───────┐
+│ Trials │ Exceptions │  Mean │
+├────────┼────────────┼───────┤
+│      2 │          0 │ 0.000 │
+└────────┴────────────┴───────┘
+
+┌────────┬───────┐
+│ Reward │ Count │
+├────────┼───────┤
+│ 0.0    │     2 │
+└────────┴───────┘
+
+Job Info
+Total runtime: 17m 35s
+Results written to runs\B-heldout-day1-20261211-150919\result.json
+Inspect results by running `harbor view runs`
+Share results by running `harbor upload runs\B-heldout-day1-20261211-150919`
+

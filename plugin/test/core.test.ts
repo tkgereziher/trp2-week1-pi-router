@@ -180,5 +180,5 @@ test("pacing keeps at most N requests in any rolling minute", () => {
   assert.equal(paceDelayMs([now - 70_000, now - 65_000, now - 3_000], 2, now), 0);
   assert.equal(paceDelayMs([now - 70_000, now - 65_000, now - 3_000], 1, now), 57_250);
   assert.equal(paceDelayMs([now - 1], undefined, now), 0);
-  assert.equal(policy.rate_limits_per_minute?.["google/gemini-3.6-flash"], 4);
+  assert.equal(policy.rate_limits_per_minute?.["google/gemini-3.5-flash-lite"], 12);
 });

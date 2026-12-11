@@ -7,7 +7,7 @@
 # Change this file through a pull request, bump `version`, and run
 # `scripts/replay.py` over past traces before merging (see REPLAY.md).
 
-version: 2.0.0
+version: 3.0.0
 
 # Routing on or off. When off, every call uses `pinned` below, exactly
 # like plain Pi. Engineers can also turn it off for their own session
@@ -17,29 +17,33 @@ routing_enabled: true
 # The single model used when routing is off (configuration A's model, at Pi's
 # default effort, which is "medium" in Pi 1.8.0).
 pinned:
-  model: google/gemini-3.6-flash
+  model: google/gemini-3.5-flash-lite
   effort: medium
 
 # Tiers, cheapest first. A "tier" is a model plus how hard it thinks.
 # Only models listed here may ever be chosen. Pool: two models from two
 # providers, both on free tiers, so actual spend is $0 (brief rule since 2026-12-11).
 # Reference prices per 1M tokens, checked 2026-12-11:
-#   google/gemini-3.6-flash                    $0.75 in / $3.75 out (Pi 1.8.0 catalog)
-#   openrouter/nvidia/nemotron-3.5-super-vl    $0.15 in / $0.47 out (OpenRouter list price of the paid route)
-# Gap: 5.0x on input, 8.0x on output (the brief asks for at least 3x on both).
-# Rejected on 2026-12-11: gemini-4-hydrogen (HTTP 503 twice), gemini-3.1-flash-lite (503 since 12-07),
+#   google/gemini-3.5-flash-lite               $0.30 in  / $2.50 out (Pi 1.8.0 catalog)
+#   openrouter/nvidia/nemotron-3.5-lightning   $0.025 in / $0.10 out (OpenRouter list price of the paid route)
+# Gap: 12x on input, 25x on output (the brief asks for at least 3x on both).
+# Why this pair (v3.0.0, 2026-12-11 12:45 UTC): v2.0.0 used gemini-3.6-flash, whose free tier
+# allows 20 requests a DAY per project (429 quotaId GenerateRequestsPerDayPerProjectPerModel-FreeTier,
+# value 20), far below a held-out run's ~200 calls. Flash-Lite's free tier is much larger (reported
+# 500/day). Against Flash-Lite, Nemotron Super VL is only 2x cheaper on input, so the cheap model
+# moved to Nemotron Lightning. Also rejected: gemini-4-hydrogen (503), gemini-3.1-flash-lite (503),
 # anthropic/claude-sonnet-5-5 (paid: breaks the $0 rule).
 # The middle tier is the same model as the top one at lower effort, so moving
 # between them changes effort only, never the model.
 tiers:
   - name: economy
-    model: openrouter/nvidia/nemotron-3.5-super-vl:free
+    model: openrouter/nvidia/nemotron-3.5-lightning:free
     effort: low
   - name: standard
-    model: google/gemini-3.6-flash
+    model: google/gemini-3.5-flash-lite
     effort: low
   - name: frontier
-    model: google/gemini-3.6-flash
+    model: google/gemini-3.5-flash-lite
     effort: medium
 
 # Where a new task starts before there is any evidence about it.
@@ -118,11 +122,11 @@ effort_change_cache:
 # Prices: taken from Pi 1.8.0's model catalog (USD per million tokens).
 # Put a model here only to override the catalog, and say why.
 price_overrides:
-  "openrouter/nvidia/nemotron-3.5-super-vl:free":
-    input: 0.15
-    output: 0.47
-    cacheRead: 0.02
-    why: ":free route is listed at $0; reference price is the paid route nvidia/nemotron-3.5-super-vl (OpenRouter, checked 2026-12-11)"
+  "openrouter/nvidia/nemotron-3.5-lightning:free":
+    input: 0.025
+    output: 0.10
+    cacheRead: 0.005
+    why: ":free route is listed at $0; reference price is the paid route nvidia/nemotron-3.5-lightning (OpenRouter list price, checked 2026-12-11)"
 
 # Providers billed at $0 for this project (free tiers). Every call still gets a
 # reference cost at the prices above; receipts report both.
@@ -137,14 +141,14 @@ failover:
   cooldown_seconds: 300
 
 # Requests per rolling minute per model, kept under each free tier's limit.
-# Gemini 3.6 Flash free tier: 5 per minute per project (seen in a 429 on
-# 2026-12-11, quotaId GenerateRequestsPerMinutePerProjectPerModel-FreeTier).
+# Gemini free tier: Flash models 5 per minute per project (429 on 2026-12-11,
+# quotaId GenerateRequestsPerMinutePerProjectPerModel-FreeTier); Flash-Lite 15 per minute (reported).
 # Pi 1.8.0 does NOT retry that 429 (its text mentions "billing", which Pi treats
 # as a lasting quota error) and ends the task, so the router must not trigger it.
 # OpenRouter :free models: 20 per minute. Applies in every configuration.
 rate_limits_per_minute:
-  "google/gemini-3.6-flash": 4
-  "openrouter/nvidia/nemotron-3.5-super-vl:free": 16
+  "google/gemini-3.5-flash-lite": 12
+  "openrouter/nvidia/nemotron-3.5-lightning:free": 16
 
 # Reference model for "what this would cost Copperline today", used to
 # reprice every result as a labelled estimate.
