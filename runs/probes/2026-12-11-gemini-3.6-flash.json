@@ -1,0 +1,31 @@
+{
+ "provider": "google",
+ "model": "gemini-3.6-flash",
+ "status": 200,
+ "seconds": 4.34,
+ "prompt_chars": 132258,
+ "checked_at_utc": "2026-12-11T12:08:00Z",
+ "served_model": "gemini-3.6-flash",
+ "usage": {
+  "promptTokenCount": 43688,
+  "candidatesTokenCount": 20,
+  "totalTokenCount": 43773,
+  "promptTokensDetails": [
+   {
+    "modality": "TEXT",
+    "tokenCount": 43688
+   }
+  ],
+  "thoughtsTokenCount": 65,
+  "serviceTier": "standard"
+ },
+ "tool_calls": [
+  {
+   "name": "read_file",
+   "arguments": {
+    "path": "config/tax.yaml"
+   }
+  }
+ ],
+ "finish_reason": "STOP"
+}

@@ -11,7 +11,7 @@
 # Settings for each configuration are in configs/<X>.env. Results go to runs/<job>/,
 # router traces and receipts to runs/<job>/<trial>/agent/router/.
 # Env: DRY_RUN=1 validates without running anything; N_CONCURRENT (default 1: each task
-# asks for 8 GB and Docker here has ~8 GB).
+# asks for 8 GB; Docker here has 16 GB, so 2 fit); MAX_TURNS caps model calls per task.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -55,6 +55,9 @@ if [[ "$AGENT" == harbor_agent.* ]]; then
   [ -f cache/node-v22.21.0-linux-x64.tar.gz ] || { echo "Fetch Node first: scripts/fetch_node.sh" >&2; exit 2; }
   AGENT_ARGS+=(--ak "version=$PI_VERSION" --ak "router_mode=$ROUTER_MODE" --ak "router_engine=$ROUTER_ENGINE")
 fi
+# MAX_TURNS caps model calls per task (Pi's max_turns). Held-out runs use the same cap for
+# every config (20) because OpenRouter's free tier allows 50 requests a day (see HELDOUT.md).
+[ -n "${MAX_TURNS:-}" ] && AGENT_ARGS+=(--ak "max_turns=$MAX_TURNS")
 
 JOB="$CONFIG-$LABEL-$(date +%Y%m%d-%H%M%S)"
 EXTRA=()
