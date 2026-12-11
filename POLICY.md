@@ -47,6 +47,8 @@ In pinned runs (A and B) there is no failover: a baseline must stay on its one m
 | Rule | Setting | Code |
 |---|---|---|
 | Before each call, wait until the model has had fewer than N requests in the last 60 s. Failed attempts that Pi retries count too. Every wait is a `paced` trace event | `rate_limits_per_minute`: Gemini 3.5 Flash-Lite 12, Nemotron Lightning 16 (free tiers: 15 and 20) | `policy.ts` `paceDelayMs`; `index.ts` `pace()` |
+| Pi's retry budget is the same for every configuration: 8 retries, waiting 4 s then doubling, each wait capped at 60 s. Pi 1.8.0's default of 3 retries gave up during bursts of Gemini 503s | Pi `settings.json` `retry`, written by the adapter | `harbor_agent/routed_pi.py` `PI_RETRY_SETTINGS` |
+| Call cap: at most 20 **successful** model calls per task. Provider errors and retries do not count. The model is told its budget in the system prompt; at the cap the plugin aborts the run (`call_cap` event) | `MAX_TURNS=20` → `PI_ROUTER_MAX_CALLS` | `index.ts` `turn_end`; `scripts/run_config.sh` |
 | Applies with routing on and off, so A, B and Best run under the same limits. It is per process: two runs in parallel on one key are not coordinated (see FAILURES.md) | same | same |
 
 ## Cost accounting
