@@ -58,8 +58,11 @@ sensitive_paths:
     min_tier: standard
     why: Schema changes are hard to undo.
 
-# Spending limit for one task, in US dollars at list price.
-# Above 80% of it, routing stops stepping UP (floors still hold).
+# Spending limit for one task, in US dollars at REFERENCE (list) price; actual
+# spend is $0 on the free tiers, so the ceiling works on what the tokens would cost.
+# At the ceiling every call drops to the cheapest tier the floors allow.
+# Above 80% of it, the ENGINE can no longer step up; failure signals (step_up
+# below) still can, and floors still hold.
 cost_ceiling_per_task_usd: 2.00
 cost_ceiling_soft_fraction: 0.8
 

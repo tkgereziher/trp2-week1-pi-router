@@ -8245,11 +8245,12 @@ function router(pi) {
       });
       const childEnv = { ...process.env, PI_ROUTER_OFF: "1", PI_ROUTER_RUN_ID: `${process.env.PI_ROUTER_RUN_ID ?? "run"}:${id}` };
       const r = await runChild(process.env.PI_BIN ?? "pi", tier.model, tier.effort, prompt, ctx.cwd, childEnv, signal);
-      spentUsd += r.usage.costUsd;
+      const subRef = actualCostUsd(prices(ctx, tier.model), r.usage);
+      spentUsd += subRef;
       const { provider, id: mid } = splitModel(tier.model);
-      pi.appendUsage({ kind: "subagent", provider, model: mid, usage: { input: r.usage.input, output: r.usage.output, cacheRead: r.usage.cacheRead, cacheWrite: r.usage.cacheWrite, totalTokens: r.usage.input + r.usage.output + r.usage.cacheRead + r.usage.cacheWrite, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: r.usage.costUsd } }, note: id });
-      calls.push({ model: tier.model, tier: tier.name, latencyMs: 0, input: r.usage.input, output: r.usage.output, cacheRead: r.usage.cacheRead, cacheWrite: r.usage.cacheWrite, costUsd: r.usage.costUsd, billedUsd: isFree(tier.model) ? 0 : r.usage.costUsd });
-      trace.write("usage", { decision_id: id, served_model: tier.model, usage: { ...r.usage, cost_usd: round(r.usage.costUsd) }, exit_code: r.exitCode });
+      pi.appendUsage({ kind: "subagent", provider, model: mid, usage: { input: r.usage.input, output: r.usage.output, cacheRead: r.usage.cacheRead, cacheWrite: r.usage.cacheWrite, totalTokens: r.usage.input + r.usage.output + r.usage.cacheRead + r.usage.cacheWrite, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: subRef } }, note: id });
+      calls.push({ model: tier.model, tier: tier.name, latencyMs: 0, input: r.usage.input, output: r.usage.output, cacheRead: r.usage.cacheRead, cacheWrite: r.usage.cacheWrite, costUsd: subRef, billedUsd: isFree(tier.model) ? 0 : subRef });
+      trace.write("usage", { decision_id: id, served_model: tier.model, usage: { input: r.usage.input, output: r.usage.output, cache_read: r.usage.cacheRead, cache_write: r.usage.cacheWrite, cost_usd: round(subRef), reference_cost_usd: round(subRef), billed_usd: isFree(tier.model) ? 0 : round(subRef), child_reported_cost_usd: round(r.usage.costUsd) }, level: "subtask", exit_code: r.exitCode });
       const text = r.exitCode === 0 ? r.finalText || "(child produced no text)" : `Sub-task failed (exit ${r.exitCode}). ${r.stderrTail}`;
       return { content: [{ type: "text", text }], details: { decision_id: id, model: tier.model, usage: r.usage } };
     }
