@@ -24,7 +24,9 @@ Revised brief: held-out ids come from the program team by Friday (same list for 
 
 ## Thursday 2026-12-10: fix, tune, pick Best
 
-- [x] **$0 rule (tutors' guide, 2026-12-11): new pair, policy v2.0.0.** A = Gemini 3.6 Flash (Google direct, free tier, $0.75/$3.75), B = Nemotron 3.5 Super VL `:free` (OpenRouter, reference $0.15/$0.47): 5× input, 8× output. Rejected: Hydrogen and 3.1 Flash-Lite (503), Sonnet (paid)
+- [x] **Final pair, policy v3.0.0 (2026-12-11 12:50 UTC): A = Gemini 3.5 Flash-Lite ($0.30/$2.50), B = Nemotron 3.5 Lightning `:free` (ref $0.025/$0.10): 12×/25×.** v2.0.0 failed on Gemini 3.6 Flash's 20 requests/day free limit; superseded runs in `runs/aborted/` (README there)
+- [x] Request pacing in every config (Gemini 12/min, Nemotron 16/min): Gemini's per-minute 429 mentions "billing", which Pi 1.8.0 does not retry, so the task ends
+- [x] ~~$0 rule (tutors' guide, 2026-12-11): new pair, policy v2.0.0.~~ A = Gemini 3.6 Flash (Google direct, free tier, $0.75/$3.75), B = Nemotron 3.5 Super VL `:free` (OpenRouter, reference $0.15/$0.47): 5× input, 8× output. Rejected: Hydrogen and 3.1 Flash-Lite (503), Sonnet (paid)
 - [x] Receipts and traces report actual spend ($0 on `free_tier_providers`) next to reference cost at list price (`plugin/src/index.ts`)
 - [x] Provider failover (routing on only): 2 errors in a row (429/503) or one 413 → nearest tier on the other provider, failed model rests 300 s, `failover` event logged (`plugin/src/policy.ts`, tests 13–14)
 - [x] Adapter passes both providers' keys into routed trials at run time only, not into `runs/` (`harbor_agent/routed_pi.py`)

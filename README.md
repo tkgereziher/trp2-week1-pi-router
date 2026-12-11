@@ -8,7 +8,7 @@ cache before it happens, and every decision is written to a JSONL trace.
 [MEMO.md](MEMO.md). How it works: [DESIGN.md](DESIGN.md). Every rule: [POLICY.md](POLICY.md). Claims and their evidence:
 [CLAIMS.md](CLAIMS.md). Failures: [FAILURES.md](FAILURES.md). What is not shown: [KNOWN_GAPS.md](KNOWN_GAPS.md).
 
-**Spend: $0.** Both models run on free tiers: Gemini 3.6 Flash (Google AI Studio) and Nemotron 3.5 Super VL `:free`
+**Spend: $0.** Both models run on free tiers: Gemini 3.5 Flash-Lite (Google AI Studio) and Nemotron 3.5 Lightning `:free`
 (OpenRouter). Every call also records a reference cost at published list prices.
 
 ## Install and run
@@ -32,7 +32,7 @@ Keys go in `.env` at the repo root (git-ignored): `GEMINI_API_KEY` (AI Studio fr
 | Pi | `@earendil-works/pi-coding-agent@1.8.0` | Needs Node ≥ 22.19. Runs only in containers. |
 | Harbor | `harbor==0.28.0` | Stock `Pi` adapter, `harbor/agents/installed/pi.py` |
 | Dataset | `swe-rebench/swe-rebench-leaderboard@sha256:c90d7716…` | Held-out ids in `HELDOUT.md`, `tasks/heldout.txt` |
-| Policy | `policy/router-policy.yaml` v2.0.0 | Rules in `POLICY.md` |
+| Policy | `policy/router-policy.yaml` v3.0.0 | Rules in `POLICY.md` |
 | Agent adapter | `harbor_agent.routed_pi:RoutedPi` | Subclass of Harbor's `Pi`; installs the plugin through Pi's extension auto-discovery |
 
 ## Layout
@@ -87,8 +87,8 @@ DRY_RUN=1 scripts/run_config.sh D              # validate only
 
 | Config | What runs | Settings |
 |---|---|---|
-| A | Pi pinned to Gemini 3.6 Flash, default effort (baseline) | `configs/A.env` |
-| B | Pi pinned to Nemotron 3.5 Super VL `:free` (OpenRouter) | `configs/B.env` |
+| A | Pi pinned to Gemini 3.5 Flash-Lite, default effort (baseline) | `configs/A.env` |
+| B | Pi pinned to Nemotron 3.5 Lightning `:free` (OpenRouter) | `configs/B.env` |
 | C | pi-jev-router: **skipped** (no Vercel AI Gateway key for Jev) | `configs/C.env` |
 | D | Pi + router, engine 1 (rules): **Best** | `configs/D.env` |
 | E | Pi + router, engine 2 (logreg) | `configs/E.env` |

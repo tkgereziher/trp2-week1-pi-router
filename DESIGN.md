@@ -13,8 +13,9 @@ A Pi 1.8.0 extension (`plugin/`) chooses, before every model call, which model a
  │                                           cooling, floors  (decision)      │
  │                    4. pi.setModel / setThinkingLevel   (same turn)         │
  │                    5. trace: decision record ──────────────┐               │
- │   provider call ──► economy: Nemotron 3.5 Super VL :free    │  OpenRouter   │
- │                     standard / frontier: Gemini 3.6 Flash   │  Google       │
+ │   pace (≤12/min Gemini, ≤16/min Nemotron) ──► provider call │               │
+ │     economy: Nemotron 3.5 Lightning :free (OpenRouter)      │               │
+ │     standard / frontier: Gemini 3.5 Flash-Lite (Google)     │               │
  │   message_end ──► usage record: tokens, reference cost,     ▼               │
  │                   billed $, latency, served == decided?   router-trace.jsonl│
  │                   error? 429/503 ×2 or 413 ──► failover to other provider  │
@@ -64,6 +65,7 @@ A `setModel` or `setThinkingLevel` call in `turn_start` takes effect on **that t
 
 ## Provider errors, keys and recording
 
+- **Free-tier limits.** Gemini's per-minute 429 says "check your plan and billing details", and Pi 1.8.0 treats any error mentioning billing as permanent: it ends the task without retrying. Failover cannot help after that, so the plugin paces requests under each free tier's per-minute limit, in every configuration (POLICY.md, "Request pacing").
 - **Errors.** Pi retries a call three times (2 s, 4 s, 8 s). With routing on, two 429 or 503 errors in a row on one model, or a single 413, move the next try to the other provider. The failed model then rests 300 s. Every failover is a trace event recording from, to, error kind and count. Pinned baselines (A, B) never fail over.
 - **Recording.** Every call gets a `usage` record: provider-reported tokens (input, cache read, cache write, output, reasoning), reference cost at list price with its source, billed amount ($0 on free tiers), Pi's own cost figure, latency, and stop reason. The receipt sums actual spend next to reference cost. `scripts/results.py` rebuilds every number in RESULTS.md from these files.
 - **Replay.** Each `decision` record holds the engine's inputs (all features) and output, the policy version, the rule that fired and its explanation, the floor, the cost estimate, and from/to. Re-running `policy.decide` on those inputs with that policy version gives the same decision. `scripts/merge_traces.py` joins each decision with its usage and the verifier outcome into `traces/`.

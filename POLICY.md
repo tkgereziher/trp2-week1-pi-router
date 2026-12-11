@@ -1,4 +1,4 @@
-# Routing policy (v2.0.0)
+# Routing policy (v3.0.0)
 
 The policy is one readable file, [`policy/router-policy.yaml`](policy/router-policy.yaml). The plugin loads it at session start and refuses to start if it is invalid. Every rule below is listed with the setting that controls it and the code that applies it. Line numbers refer to `plugin/src/` at the final commit.
 
@@ -8,11 +8,13 @@ An **engine** only gives advice: a tier and a confidence. The **policy** makes t
 
 | Tier | Model | Effort | Provider | Reference price per 1M tokens, input / output (checked 2026-12-11) |
 |---|---|---|---|---|
-| economy | `openrouter/nvidia/nemotron-3.5-super-vl:free` | low | OpenRouter, free route | $0.15 / $0.47 (paid route's list price, set in `price_overrides`) |
-| standard | `google/gemini-3.6-flash` | low | Google AI Studio, free tier | $0.75 / $3.75 (Pi 1.8.0 catalog) |
-| frontier | `google/gemini-3.6-flash` | medium | Google AI Studio, free tier | $0.75 / $3.75 |
+| economy | `openrouter/nvidia/nemotron-3.5-lightning:free` | low | OpenRouter, free route | $0.025 / $0.10 (paid route's list price, set in `price_overrides`) |
+| standard | `google/gemini-3.5-flash-lite` | low | Google AI Studio, free tier | $0.30 / $2.50 (Pi 1.8.0 catalog) |
+| frontier | `google/gemini-3.5-flash-lite` | medium | Google AI Studio, free tier | $0.30 / $2.50 |
 
-Price gap between the two models: 5.0× on input, 8.0× on output. Both providers are free tiers (`free_tier_providers: [google, openrouter]`), so actual spend is $0. Every call also gets a reference cost at the prices above. Configuration A pins Gemini 3.6 Flash at medium effort (`pinned`); configuration B pins the Nemotron model. Best is configuration D: this policy with engine 1 (rules).
+Price gap between the two models: 12× on input, 25× on output. Both providers are free tiers (`free_tier_providers: [google, openrouter]`), so actual spend is $0. Every call also gets a reference cost at the prices above. Configuration A pins Gemini 3.5 Flash-Lite at medium effort (`pinned`); configuration B pins the Nemotron model.
+
+Why this pair: v2.0.0 used Gemini 3.6 Flash, whose free tier allows only 20 requests a day per project, too few for one held-out run. Flash-Lite's free tier is far larger. Against Flash-Lite, Nemotron 3.5 Super VL is only 2× cheaper on input, so the cheap model became Nemotron 3.5 Lightning. Both passed a ~40K-token tool-call probe on 2026-12-11 (`runs/probes/`). Best is configuration D: this policy with engine 1 (rules).
 
 ## Decision rules, in order
 
@@ -20,7 +22,7 @@ Price gap between the two models: 5.0× on input, 8.0× on output. Both provider
 |---|---|---|---|---|
 | 0 | Validation | whole file | The plugin refuses to load a policy with no version, no tiers, an unknown tier name (`start_tier`, `subtasks.default_tier`, any `min_tier`), `engine_min_confidence` outside 0..1, or a ceiling ≤ 0. It also refuses a missing `step_up`, `step_down` or `no_switch` section, a key in them that is missing or not a number ≥ 0, and any unknown (misspelled) key in them. | `policy.ts:74` `validatePolicy` |
 | 1 | Routing off (`routing_off`, `routing_off:launch_model`) | `routing_enabled`, `pinned` | With routing off, every call uses one model. In Harbor's pinned runs (A, B) Pi stays on the model it was launched with; with `/route off` it moves to `pinned`. No floors, no failover. | `policy.ts:211`; `index.ts:199` |
-| 2 | Start tier (`start_tier`) | `start_tier: standard` | The first decision of a task places Pi on Gemini 3.6 Flash at low effort. This is labelled as a placement, not a switch. | `index.ts:249` |
+| 2 | Start tier (`start_tier`) | `start_tier: standard` | The first decision of a task places Pi on Gemini 3.5 Flash-Lite at low effort. This is labelled as a placement, not a switch. | `index.ts:249` |
 | 3 | Hard cost ceiling (`cost_ceiling`) | `cost_ceiling_per_task_usd: 2.00` | Once a task's **reference** cost reaches $2.00, every call drops to the cheapest tier the floors allow. | `policy.ts:226` |
 | 4 | Step up on failure signals (`step_up:signal`) | `step_up`: 2 failed commands in a row; 2 failing test runs; same file edited 4 times; 5 turns without progress | One tier up, whatever the engine says. Allowed past the soft ceiling. Needs at least 1 turn since the last switch. After any switch the counters restart, so the new model gets a fresh count. | `policy.ts:232`; `signals.ts` `onSwitch` |
 | 5 | No usable advice (`stay:no_advice`, `stay:low_confidence`, `stay:engine_agrees`) | `engine_min_confidence: 0.6` | Advice below 0.6 confidence is logged and ignored. The rules engine's default at the start of a task has confidence 0.5, so it never moves Pi. | `policy.ts:244` |
@@ -39,6 +41,13 @@ Price gap between the two models: 5.0× on input, 8.0× on output. Both provider
 | Both providers cooling | Retries | Logs `failover_unavailable` and stays. | same |
 
 In pinned runs (A and B) there is no failover: a baseline must stay on its one model. A trial where every call failed with a provider error is counted as an infrastructure failure and re-run, not scored (`scripts/results.py`).
+
+## Request pacing (all configurations)
+
+| Rule | Setting | Code |
+|---|---|---|
+| Before each call, wait until the model has had fewer than N requests in the last 60 s. Failed attempts that Pi retries count too. Every wait is a `paced` trace event | `rate_limits_per_minute`: Gemini 3.5 Flash-Lite 12, Nemotron Lightning 16 (free tiers: 15 and 20) | `policy.ts` `paceDelayMs`; `index.ts` `pace()` |
+| Applies with routing on and off, so A, B and Best run under the same limits. It is per process: two runs in parallel on one key are not coordinated (see FAILURES.md) | same | same |
 
 ## Cost accounting
 
