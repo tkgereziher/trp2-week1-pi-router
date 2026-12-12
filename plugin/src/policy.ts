@@ -3,6 +3,7 @@
 //   1. routing off            -> pinned model
 //   2. hard cost ceiling      -> lowest allowed tier
 //   3. step-up signal         -> one tier up            (policy's own signals, not the engine's)
+//   3b. top tier not helping  -> one tier down          (v3.1: no progress for N turns at the top)
 //   4. engine advice          -> up freely (soft ceiling / latency permitting);
 //                                down one tier only if step_down conditions hold
 //   5. no-switch guards       -> stay (too soon, or a step down that does not pay back)
@@ -49,6 +50,40 @@ export interface Policy {
   rate_limits_per_minute?: Record<string, number>;
   /** Input tokens per rolling minute allowed per model (free-tier token limits). Applies in every configuration. */
   input_tokens_per_minute?: Record<string, number>;
+  // ---- v3.1 (all optional; absent = v3.0.0 behaviour) ----
+  /** Opening turns in which reading or a new successful command counts as progress (until the first edit). */
+  signals?: { exploration_turns: number };
+  /** At the top tier with no progress for this many turns, step down one tier; then "no progress" alone
+   *  cannot step up again for cooldown_turns (failure signals still can). */
+  top_not_helping?: { turns_without_progress: number; cooldown_turns: number };
+  /** Ask Pi to compact the conversation when the prompt passes this size (routing on only). */
+  compaction?: { above_prefix_tokens: number; min_turns_between: number };
+  /** Prompts below this size are never cached by the provider (per provider). */
+  min_cacheable_prefix_tokens?: Record<string, number>;
+  /** Learn each model's real cache-hit share in the session: alpha = weight of the newest call, prior = starting share. */
+  cache_hit_learning?: { alpha: number; prior: number };
+  /** Rewrite a provider limit error that Pi would not retry (its text mentions "billing" or "quota") when a retry
+   *  can succeed: a per-minute limit, or after the router rotated the key or failed over. */
+  retry_provider_limits_pi_refuses?: boolean;
+  /** Env var names holding keys for each provider, in order. The first is the one Pi reads; on a daily limit
+   *  the router copies the next key into it. Applies with routing on and off. */
+  key_rotation?: Record<string, string[]>;
+  /** Share request pacing across Pi processes on this machine through a ledger file (PI_ROUTER_PACE_FILE). */
+  shared_pacing?: boolean;
+}
+
+/** Whether a provider limit is per minute (retrying later helps), per day (it does not), or unknown. */
+export function limitScope(msg: string): "minute" | "day" | "unknown" {
+  if (/per.?day|perday|daily|free-models-per-day|requests per day/i.test(msg)) return "day";
+  if (/per.?minute|perminute|\brpm\b|\btpm\b|tokens per minute/i.test(msg)) return "minute";
+  return "unknown";
+}
+
+/** Pi 1.8.0's list of errors it never retries (NON_RETRYABLE_PROVIDER_LIMIT_ERROR_PATTERN in its agent session).
+ *  Gemini's free-tier 429s match "billing" even when they are per-minute limits (FAILURES.md F1, F5, F6). */
+export const PI_NON_RETRYABLE = /GoUsageLimitError|FreeUsageLimitError|Monthly usage limit reached|available balance|insufficient_quota|out of budget|quota exceeded|billing|subscription_sharing_usage_limit_exceeded|subscription_sharing_workplace_individual_usage_limit_exceeded|"code"\s*:\s*"?1308(?![0-9])/i;
+export function piRefusesRetry(msg: string): boolean {
+  return PI_NON_RETRYABLE.test(msg);
 }
 
 /** How long to wait (ms) so that the input tokens sent to a model in any rolling 60 s window,
@@ -132,6 +167,31 @@ export function validatePolicy(p: Policy): void {
     }
     for (const k of Object.keys(obj)) if (!keys.includes(k)) errs.push(`${sec}.${k} is not a known key (misspelled?)`);
   }
+  const optional: Record<string, string[]> = {
+    signals: ["exploration_turns"],
+    top_not_helping: ["turns_without_progress", "cooldown_turns"],
+    compaction: ["above_prefix_tokens", "min_turns_between"],
+    cache_hit_learning: ["alpha", "prior"],
+  };
+  for (const [sec, keys] of Object.entries(optional)) {
+    const v = (p as unknown as Record<string, unknown>)[sec];
+    if (v === undefined) continue;
+    if (v === null || typeof v !== "object" || Array.isArray(v)) {
+      errs.push(`${sec} must be a section`);
+      continue;
+    }
+    const obj = v as Record<string, unknown>;
+    for (const k of keys) {
+      const n = obj[k];
+      if (!(typeof n === "number" && Number.isFinite(n) && n >= 0)) errs.push(`${sec}.${k} missing or not a number >= 0`);
+    }
+    for (const k of Object.keys(obj)) if (!keys.includes(k)) errs.push(`${sec}.${k} is not a known key (misspelled?)`);
+  }
+  const chl = p.cache_hit_learning;
+  if (chl && !(chl.alpha > 0 && chl.alpha <= 1 && chl.prior <= 1)) errs.push("cache_hit_learning: alpha must be in (0, 1] and prior in [0, 1]");
+  for (const [prov, vars] of Object.entries(p.key_rotation ?? {})) {
+    if (!Array.isArray(vars) || vars.length < 1 || vars.some((v) => typeof v !== "string" || !/^[A-Z][A-Z0-9_]*$/.test(v))) errs.push(`key_rotation.${prov} must be a list of env var names`);
+  }
   if (errs.length) throw new Error(`Invalid router policy: ${errs.join("; ")}`);
 }
 
@@ -203,6 +263,8 @@ export interface DecideInput {
   recentLatencyMs: Record<string, number | undefined>;
   /** estimate for moving from current tier to a candidate tier */
   estimate: (to: Tier) => CostEstimate;
+  /** turns since the router last stepped down because the top tier was not helping (undefined = never) */
+  turnsSinceTopGiveUp?: number;
 }
 
 export function decide(p: Policy, d: DecideInput): PolicyDecision & { estimate: CostEstimate | null } {
@@ -259,14 +321,22 @@ export function decide(p: Policy, d: DecideInput): PolicyDecision & { estimate: 
 
   // 3. policy's own step-up signals
   const su = p.step_up;
+  const tnh = p.top_not_helping;
+  // After giving up on the top tier, "no progress" alone does not send the task straight back up.
+  const progressSignalBlocked = tnh !== undefined && d.turnsSinceTopGiveUp !== undefined && d.turnsSinceTopGiveUp < tnh.cooldown_turns;
   const signal =
     f.consecutiveFailedCommands >= su.failed_commands_in_a_row ? `${f.consecutiveFailedCommands} failed commands in a row`
     : f.failingTestRuns >= su.failing_test_runs ? `${f.failingTestRuns} failing test runs`
     : f.maxSameFileEdits >= su.same_file_edits ? `the same file edited ${f.maxSameFileEdits} times`
-    : f.turnsWithoutProgress >= su.turns_without_progress ? `${f.turnsWithoutProgress} turns without progress`
+    : f.turnsWithoutProgress >= su.turns_without_progress && !progressSignalBlocked ? `${f.turnsWithoutProgress} turns without progress`
     : null;
   if (signal && cur < top && f.turnsSinceSwitch >= 1) {
     return out(cur + 1, "step_up:signal", `Stepped up because of ${signal}.`);
+  }
+
+  // 3b. the strongest tier is not helping: stop paying for it (floors still hold)
+  if (tnh && cur === top && cur > 0 && f.turnsWithoutProgress >= tnh.turns_without_progress && f.turnsSinceSwitch >= p.no_switch.min_turns_between_switches) {
+    return out(cur - 1, "step_down:top_not_helping", `Stepped down to ${p.tiers[cur - 1].name}: ${f.turnsWithoutProgress} turns on the strongest tier without progress, so it is not paying for itself.`);
   }
 
   // 4. engine advice

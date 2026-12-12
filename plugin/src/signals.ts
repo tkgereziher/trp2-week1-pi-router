@@ -1,9 +1,15 @@
 // Signals read from the run itself: failed commands, failing tests, repeated edits
 // of the same file, and turns without progress. Fed from Pi tool events.
+//
+// v3.1: "progress" also counts learning something new while the agent is still exploring. Until the
+// first successful edit (and at most `explorationTurns` turns), a turn that read a file or ran a new
+// command successfully is progress. In policy v3.0.0 every held-out task stepped up at turn 5-6 on
+// "turns without progress" while the agent was still reading the code (RESULTS.md, traces/D/).
 import type { SessionFeatures } from "./types.js";
 
 const TEST_CMD = /\b(pytest|py\.test|tox|nox|unittest|jest|vitest|mocha|go test|cargo test|npm (run )?test|yarn test|pnpm test|mvn test|gradle test|rspec|phpunit|ctest|make test)\b/;
 const EDIT_TOOLS = new Set(["edit", "write", "multi_edit", "apply_patch"]);
+const READ_TOOLS = new Set(["read", "read_file", "grep", "find", "ls", "glob", "search"]);
 const PATH_KEYS = ["path", "file_path", "filePath", "file", "filename"];
 
 export function extractPaths(toolName: string, args: unknown): string[] {
@@ -33,8 +39,22 @@ export class SignalTracker {
   private turnHadFailure = false;
   private turnHadProgress = false;
   private turnsSinceSwitch = 99;
+  private turnHadInfo = false;
+  private editedYet = false;
+  private seenCommands = new Set<string>();
+  private readonly explorationTurns: number;
   readonly touched = new Set<string>();
   private pending = new Map<string, { tool: string; args: unknown }>();
+
+  /** explorationTurns: how many opening turns may count reading as progress (0 = v3.0.0 behaviour). */
+  constructor(opts: { explorationTurns?: number } = {}) {
+    this.explorationTurns = opts.explorationTurns ?? 0;
+  }
+
+  /** Turns completed in this task, counted by the router itself (Pi's turnIndex restarts after a retry). */
+  get turnCount(): number {
+    return this.turn;
+  }
 
   onToolStart(id: string, tool: string, args: unknown): void {
     this.pending.set(id, { tool, args });
@@ -59,23 +79,29 @@ export class SignalTracker {
           this.passingTests++;
           this.turnHadProgress = true;
         }
-      }
+      } else if (!failed && cmd && !this.seenCommands.has(cmd.trim())) this.turnHadInfo = true;
+      if (cmd) this.seenCommands.add(cmd.trim());
     } else if (EDIT_TOOLS.has(tool)) {
       if (failed) this.turnHadFailure = true;
       else {
         this.turnHadProgress = true;
+        this.editedYet = true;
         for (const p of extractPaths(tool, args)) this.edits.set(p, (this.edits.get(p) ?? 0) + 1);
       }
     } else if (failed) this.turnHadFailure = true;
+    else if (READ_TOOLS.has(tool)) this.turnHadInfo = true;
   }
 
   onTurnEnd(): void {
+    const exploring = !this.editedYet && this.turn < this.explorationTurns;
+    const progress = this.turnHadProgress || (exploring && this.turnHadInfo);
     this.turn++;
     this.turnsSinceSwitch++;
-    this.turnsNoProgress = this.turnHadProgress ? 0 : this.turnsNoProgress + 1;
+    this.turnsNoProgress = progress ? 0 : this.turnsNoProgress + 1;
     this.cleanTurns = this.turnHadFailure ? 0 : this.cleanTurns + 1;
     this.turnHadFailure = false;
     this.turnHadProgress = false;
+    this.turnHadInfo = false;
   }
 
   /** After a switch the new model gets a fresh count: signals that caused it are consumed. */

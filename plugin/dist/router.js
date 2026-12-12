@@ -7366,8 +7366,8 @@ var require_dist = __commonJS({
 
 // src/index.ts
 import { Type } from "typebox";
-import { existsSync, readFileSync as readFileSync2, writeFileSync } from "node:fs";
-import { dirname, join as join2 } from "node:path";
+import { existsSync as existsSync2, readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname, join as join3 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
 
@@ -7383,17 +7383,34 @@ function isWarm(model, prices, cache, now) {
   if (inv !== void 0 && inv >= last) return false;
   return (now - last) / 1e3 < prices.cacheTtlSec;
 }
-function callCostUsd(p, shape, warm) {
-  const prefixRate = warm ? p.cacheRead : writeOrInput(p);
-  return (shape.prefixTokens * prefixRate + shape.newInputTokens * writeOrInput(p) + shape.outputTokens * p.output) / M;
+function cachedFraction(model, p, cache, prefixTokens) {
+  if (prefixTokens < (p.minCacheableTokens ?? 0)) return 0;
+  const h = cache.hitRatio?.[model];
+  return h === void 0 ? 1 : Math.min(1, Math.max(0, h));
+}
+function callCostUsd(p, shape, warm, hit = 1) {
+  const cached = warm ? shape.prefixTokens * hit : 0;
+  const uncached = shape.prefixTokens - cached;
+  return (cached * p.cacheRead + uncached * writeOrInput(p) + shape.newInputTokens * writeOrInput(p) + shape.outputTokens * p.output) / M;
+}
+function updateHitRatio(cache, model, predictedWarm, prevPrefix, cacheRead, minCacheable, alpha, prior = 1) {
+  if (!prevPrefix || prevPrefix < Math.max(1, minCacheable)) return null;
+  if (!predictedWarm && cacheRead <= 0) return null;
+  const obs = Math.min(1, cacheRead / prevPrefix);
+  cache.hitRatio ??= {};
+  const old = cache.hitRatio[model] ?? prior;
+  cache.hitRatio[model] = (1 - alpha) * old + alpha * obs;
+  return obs;
 }
 function estimateSwitch(fromModel, toModel, from, to, shape, cache, now) {
   const warmFrom = isWarm(fromModel, from, cache, now);
   const warmTo = fromModel === toModel ? warmFrom : isWarm(toModel, to, cache, now);
-  const stayUsd = callCostUsd(from, shape, warmFrom);
-  const switchUsd = callCostUsd(to, shape, warmTo);
-  const steadyFrom = callCostUsd(from, shape, true);
-  const steadyTo = callCostUsd(to, shape, true);
+  const hitFrom = cachedFraction(fromModel, from, cache, shape.prefixTokens);
+  const hitTo = cachedFraction(toModel, to, cache, shape.prefixTokens);
+  const stayUsd = callCostUsd(from, shape, warmFrom, hitFrom);
+  const switchUsd = callCostUsd(to, shape, warmTo, hitTo);
+  const steadyFrom = callCostUsd(from, shape, true, hitFrom);
+  const steadyTo = callCostUsd(to, shape, true, hitTo);
   const steady = steadyFrom - steadyTo;
   const premium = switchUsd - stayUsd;
   let payback;
@@ -7412,7 +7429,9 @@ function estimateSwitch(fromModel, toModel, from, to, shape, cache, now) {
     switchUsd: round6(switchUsd),
     premiumUsd: round6(premium),
     steadySavingPerCallUsd: round6(steady),
-    paybackCalls: payback
+    paybackCalls: payback,
+    cachedFractionFrom: warmFrom ? round6(hitFrom) : 0,
+    cachedFractionTo: warmTo ? round6(hitTo) : 0
   };
 }
 function actualCostUsd(p, u) {
@@ -7425,6 +7444,15 @@ function round6(x) {
 // src/policy.ts
 var import_yaml = __toESM(require_dist(), 1);
 import { readFileSync } from "node:fs";
+function limitScope(msg) {
+  if (/per.?day|perday|daily|free-models-per-day|requests per day/i.test(msg)) return "day";
+  if (/per.?minute|perminute|\brpm\b|\btpm\b|tokens per minute/i.test(msg)) return "minute";
+  return "unknown";
+}
+var PI_NON_RETRYABLE = /GoUsageLimitError|FreeUsageLimitError|Monthly usage limit reached|available balance|insufficient_quota|out of budget|quota exceeded|billing|subscription_sharing_usage_limit_exceeded|subscription_sharing_workplace_individual_usage_limit_exceeded|"code"\s*:\s*"?1308(?![0-9])/i;
+function piRefusesRetry(msg) {
+  return PI_NON_RETRYABLE.test(msg);
+}
 function tokenPaceDelayMs(sent, limit, nextTokens, now) {
   if (!limit || limit <= 0) return 0;
   const recent = sent.filter(([t]) => now - t < 6e4).sort((a, b) => a[0] - b[0]);
@@ -7489,6 +7517,31 @@ function validatePolicy(p) {
       if (!(typeof n === "number" && Number.isFinite(n) && n >= 0)) errs.push(`${sec}.${k} missing or not a number >= 0`);
     }
     for (const k of Object.keys(obj)) if (!keys.includes(k)) errs.push(`${sec}.${k} is not a known key (misspelled?)`);
+  }
+  const optional = {
+    signals: ["exploration_turns"],
+    top_not_helping: ["turns_without_progress", "cooldown_turns"],
+    compaction: ["above_prefix_tokens", "min_turns_between"],
+    cache_hit_learning: ["alpha", "prior"]
+  };
+  for (const [sec, keys] of Object.entries(optional)) {
+    const v = p[sec];
+    if (v === void 0) continue;
+    if (v === null || typeof v !== "object" || Array.isArray(v)) {
+      errs.push(`${sec} must be a section`);
+      continue;
+    }
+    const obj = v;
+    for (const k of keys) {
+      const n = obj[k];
+      if (!(typeof n === "number" && Number.isFinite(n) && n >= 0)) errs.push(`${sec}.${k} missing or not a number >= 0`);
+    }
+    for (const k of Object.keys(obj)) if (!keys.includes(k)) errs.push(`${sec}.${k} is not a known key (misspelled?)`);
+  }
+  const chl = p.cache_hit_learning;
+  if (chl && !(chl.alpha > 0 && chl.alpha <= 1 && chl.prior <= 1)) errs.push("cache_hit_learning: alpha must be in (0, 1] and prior in [0, 1]");
+  for (const [prov, vars] of Object.entries(p.key_rotation ?? {})) {
+    if (!Array.isArray(vars) || vars.length < 1 || vars.some((v) => typeof v !== "string" || !/^[A-Z][A-Z0-9_]*$/.test(v))) errs.push(`key_rotation.${prov} must be a list of env var names`);
   }
   if (errs.length) throw new Error(`Invalid router policy: ${errs.join("; ")}`);
 }
@@ -7581,9 +7634,14 @@ function decide(p, d) {
   }
   const softCeiling = f.spentUsd >= p.cost_ceiling_per_task_usd * p.cost_ceiling_soft_fraction;
   const su = p.step_up;
-  const signal = f.consecutiveFailedCommands >= su.failed_commands_in_a_row ? `${f.consecutiveFailedCommands} failed commands in a row` : f.failingTestRuns >= su.failing_test_runs ? `${f.failingTestRuns} failing test runs` : f.maxSameFileEdits >= su.same_file_edits ? `the same file edited ${f.maxSameFileEdits} times` : f.turnsWithoutProgress >= su.turns_without_progress ? `${f.turnsWithoutProgress} turns without progress` : null;
+  const tnh = p.top_not_helping;
+  const progressSignalBlocked = tnh !== void 0 && d.turnsSinceTopGiveUp !== void 0 && d.turnsSinceTopGiveUp < tnh.cooldown_turns;
+  const signal = f.consecutiveFailedCommands >= su.failed_commands_in_a_row ? `${f.consecutiveFailedCommands} failed commands in a row` : f.failingTestRuns >= su.failing_test_runs ? `${f.failingTestRuns} failing test runs` : f.maxSameFileEdits >= su.same_file_edits ? `the same file edited ${f.maxSameFileEdits} times` : f.turnsWithoutProgress >= su.turns_without_progress && !progressSignalBlocked ? `${f.turnsWithoutProgress} turns without progress` : null;
   if (signal && cur < top && f.turnsSinceSwitch >= 1) {
     return out(cur + 1, "step_up:signal", `Stepped up because of ${signal}.`);
+  }
+  if (tnh && cur === top && cur > 0 && f.turnsWithoutProgress >= tnh.turns_without_progress && f.turnsSinceSwitch >= p.no_switch.min_turns_between_switches) {
+    return out(cur - 1, "step_down:top_not_helping", `Stepped down to ${p.tiers[cur - 1].name}: ${f.turnsWithoutProgress} turns on the strongest tier without progress, so it is not paying for itself.`);
   }
   if (!d.advice || engineIdx < 0) return out(cur, "stay:no_advice", "No usable engine advice; staying.");
   if (d.advice.confidence < p.engine_min_confidence) {
@@ -7616,9 +7674,56 @@ function decide(p, d) {
   return out(cur - 1, "step_down", `Stepped down to ${target.name} after ${f.cleanTurnsInARow} clean turns (${est.cacheWarmFrom ? `pays back in ${est.paybackCalls} call(s)` : "cache was already cold"}).`, est);
 }
 
+// src/pacing.ts
+import { appendFileSync, existsSync, readFileSync as readFileSync2, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+function ledgerPath() {
+  return process.env.PI_ROUTER_PACE_FILE ?? join(tmpdir(), "pi-copperline-router-pace.jsonl");
+}
+function othersRecent(text, model, key, pid, now, windowMs = 6e4) {
+  const out = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const e = JSON.parse(line);
+      if (e.model === model && e.key === key && e.pid !== pid && typeof e.t === "number" && now - e.t < windowMs && now >= e.t) out.push(e);
+    } catch {
+    }
+  }
+  return out;
+}
+function readOthers(model, key, now) {
+  const p = ledgerPath();
+  try {
+    if (!existsSync(p)) return [];
+    return othersRecent(readFileSync2(p, "utf8"), model, key, process.pid, now);
+  } catch {
+    return [];
+  }
+}
+function appendEntry(e) {
+  const p = ledgerPath();
+  try {
+    appendFileSync(p, JSON.stringify(e) + "\n");
+    if (statSync(p).size > 512 * 1024) {
+      const keep = readFileSync2(p, "utf8").split("\n").filter((l) => {
+        try {
+          return e.t - JSON.parse(l).t < 12e4;
+        } catch {
+          return false;
+        }
+      });
+      writeFileSync(p, keep.join("\n") + "\n");
+    }
+  } catch {
+  }
+}
+
 // src/signals.ts
 var TEST_CMD = /\b(pytest|py\.test|tox|nox|unittest|jest|vitest|mocha|go test|cargo test|npm (run )?test|yarn test|pnpm test|mvn test|gradle test|rspec|phpunit|ctest|make test)\b/;
 var EDIT_TOOLS = /* @__PURE__ */ new Set(["edit", "write", "multi_edit", "apply_patch"]);
+var READ_TOOLS = /* @__PURE__ */ new Set(["read", "read_file", "grep", "find", "ls", "glob", "search"]);
 var PATH_KEYS = ["path", "file_path", "filePath", "file", "filename"];
 function extractPaths(toolName, args) {
   const out = [];
@@ -7645,8 +7750,20 @@ var SignalTracker = class {
   turnHadFailure = false;
   turnHadProgress = false;
   turnsSinceSwitch = 99;
+  turnHadInfo = false;
+  editedYet = false;
+  seenCommands = /* @__PURE__ */ new Set();
+  explorationTurns;
   touched = /* @__PURE__ */ new Set();
   pending = /* @__PURE__ */ new Map();
+  /** explorationTurns: how many opening turns may count reading as progress (0 = v3.0.0 behaviour). */
+  constructor(opts = {}) {
+    this.explorationTurns = opts.explorationTurns ?? 0;
+  }
+  /** Turns completed in this task, counted by the router itself (Pi's turnIndex restarts after a retry). */
+  get turnCount() {
+    return this.turn;
+  }
   onToolStart(id, tool, args) {
     this.pending.set(id, { tool, args });
     for (const p of extractPaths(tool, args)) this.touched.add(p);
@@ -7669,22 +7786,28 @@ var SignalTracker = class {
           this.passingTests++;
           this.turnHadProgress = true;
         }
-      }
+      } else if (!failed && cmd && !this.seenCommands.has(cmd.trim())) this.turnHadInfo = true;
+      if (cmd) this.seenCommands.add(cmd.trim());
     } else if (EDIT_TOOLS.has(tool)) {
       if (failed) this.turnHadFailure = true;
       else {
         this.turnHadProgress = true;
+        this.editedYet = true;
         for (const p of extractPaths(tool, args)) this.edits.set(p, (this.edits.get(p) ?? 0) + 1);
       }
     } else if (failed) this.turnHadFailure = true;
+    else if (READ_TOOLS.has(tool)) this.turnHadInfo = true;
   }
   onTurnEnd() {
+    const exploring = !this.editedYet && this.turn < this.explorationTurns;
+    const progress = this.turnHadProgress || exploring && this.turnHadInfo;
     this.turn++;
     this.turnsSinceSwitch++;
-    this.turnsNoProgress = this.turnHadProgress ? 0 : this.turnsNoProgress + 1;
+    this.turnsNoProgress = progress ? 0 : this.turnsNoProgress + 1;
     this.cleanTurns = this.turnHadFailure ? 0 : this.cleanTurns + 1;
     this.turnHadFailure = false;
     this.turnHadProgress = false;
+    this.turnHadInfo = false;
   }
   /** After a switch the new model gets a fresh count: signals that caused it are consumed. */
   onSwitch() {
@@ -7722,14 +7845,14 @@ function exitCodeOf(result) {
 }
 
 // src/trace.ts
-import { appendFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync as appendFileSync2, mkdirSync } from "node:fs";
+import { join as join2 } from "node:path";
 var TraceWriter = class {
   constructor(dir, runId, taskId) {
     this.runId = runId;
     this.taskId = taskId;
     mkdirSync(dir, { recursive: true });
-    this.file = join(dir, "router-trace.jsonl");
+    this.file = join2(dir, "router-trace.jsonl");
   }
   runId;
   taskId;
@@ -7742,7 +7865,7 @@ var TraceWriter = class {
   write(kind, rec) {
     const line = JSON.stringify({ kind, ts: (/* @__PURE__ */ new Date()).toISOString(), run_id: this.runId, task_id: this.taskId, ...rec });
     try {
-      appendFileSync(this.file, line + "\n");
+      appendFileSync2(this.file, line + "\n");
     } catch {
     }
   }
@@ -7884,24 +8007,24 @@ function runChild(piBin, model, effort, prompt, cwd, env, signal) {
 // src/index.ts
 var here = dirname(fileURLToPath(import.meta.url));
 (() => {
-  const p = join2(here, "router-runtime.json");
-  if (!existsSync(p)) return;
+  const p = join3(here, "router-runtime.json");
+  if (!existsSync2(p)) return;
   try {
-    const rt = JSON.parse(readFileSync2(p, "utf8"));
+    const rt = JSON.parse(readFileSync3(p, "utf8"));
     for (const [k, v] of Object.entries(rt)) if (process.env[k] === void 0) process.env[k] = v;
   } catch {
   }
 })();
 function findPolicy(cwd) {
-  const candidates = [process.env.PI_ROUTER_POLICY, join2(cwd, ".pi", "router-policy.yaml"), join2(here, "router-policy.yaml"), join2(here, "..", "..", "policy", "router-policy.yaml")];
-  for (const c of candidates) if (c && existsSync(c)) return c;
+  const candidates = [process.env.PI_ROUTER_POLICY, join3(cwd, ".pi", "router-policy.yaml"), join3(here, "router-policy.yaml"), join3(here, "..", "..", "policy", "router-policy.yaml")];
+  for (const c of candidates) if (c && existsSync2(c)) return c;
   throw new Error(`router: no policy file found (tried ${candidates.filter(Boolean).join(", ")})`);
 }
 function pickEngine() {
   const name = process.env.PI_ROUTER_ENGINE ?? "rules";
   if (name === "logreg") {
-    const wp = process.env.PI_ROUTER_LOGREG_WEIGHTS ?? join2(here, "logreg-weights.json");
-    const w = existsSync(wp) ? JSON.parse(readFileSync2(wp, "utf8")) : void 0;
+    const wp = process.env.PI_ROUTER_LOGREG_WEIGHTS ?? join3(here, "logreg-weights.json");
+    const w = existsSync2(wp) ? JSON.parse(readFileSync3(wp, "utf8")) : void 0;
     return makeLogRegEngine(w);
   }
   return rulesEngine;
@@ -7922,7 +8045,12 @@ function router(pi) {
   let pendingDecision = null;
   let weAreSwitching = false;
   let firstDecision = true;
-  const signals = new SignalTracker();
+  let signals = new SignalTracker();
+  let capped = false;
+  let topGiveUpTurn = null;
+  let lastCompactTurn = -1e3;
+  const keyIndex = {};
+  const keyValues = {};
   const cache = { lastCallAt: {}, invalidatedAt: {} };
   const calls = [];
   const recent = [];
@@ -7944,7 +8072,11 @@ function router(pi) {
     const tlimit = policy.input_tokens_per_minute?.[model];
     const list = sentAt[model] ??= [];
     const tlist = tokensAt[model] ??= [];
-    const wait = Math.max(paceDelayMs(list, limit, Date.now()), tokenPaceDelayMs(tlist, tlimit, nextTokens, Date.now()));
+    const key = keyIndex[splitModel(model).provider] ?? 0;
+    const others = policy.shared_pacing ? readOthers(model, key, Date.now()) : [];
+    const allTimes = others.length ? [...list, ...others.map((o) => o.t)] : list;
+    const allTokens = others.length ? [...tlist, ...others.map((o) => [o.t, o.tokens])] : tlist;
+    const wait = Math.max(paceDelayMs(allTimes, limit, Date.now()), tokenPaceDelayMs(allTokens, tlimit, nextTokens, Date.now()));
     if (wait > 0) {
       trace.write("event", { event: "paced", model, wait_ms: Math.round(wait), limit_per_minute: limit, input_tokens_per_minute: tlimit, next_tokens: nextTokens, turn });
       pacedMsTotal += wait;
@@ -7953,6 +8085,7 @@ function router(pi) {
     const now = Date.now();
     list.push(now);
     tlist.push([now, nextTokens]);
+    if (policy.shared_pacing && (limit || tlimit)) appendEntry({ t: now, pid: process.pid, model, key, tokens: nextTokens });
     while (list.length && now - list[0] > 12e4) list.shift();
     while (tlist.length && now - tlist[0][0] > 12e4) tlist.shift();
   }
@@ -7967,6 +8100,7 @@ function router(pi) {
       cacheRead: o.cacheRead ?? m?.cost?.cacheRead ?? 0,
       cacheWrite: o.cacheWrite ?? m?.cost?.cacheWrite ?? 0,
       cacheTtlSec: ttl,
+      minCacheableTokens: policy.min_cacheable_prefix_tokens?.[provider] ?? 0,
       source: o.input !== void 0 ? `policy override: ${o.why ?? ""}` : "pi-1.8.0 model catalog"
     };
   };
@@ -8000,8 +8134,9 @@ function router(pi) {
     let inTok = 0, cached = 0, pinnedEst = 0, refEst = 0;
     const pRefModel = prices(ctx, policy.reference_model);
     const failed = calls.filter((c) => c.failed).length;
+    const abortedN = calls.filter((c) => c.aborted).length;
     for (const c of calls) {
-      if (c.failed) continue;
+      if (c.failed || c.aborted) continue;
       mix[c.model] ??= { calls: 0, costUsd: 0 };
       mix[c.model].calls++;
       mix[c.model].costUsd += c.costUsd;
@@ -8011,8 +8146,9 @@ function router(pi) {
       refEst += actualCostUsd(pRefModel, c);
     }
     return {
-      calls: calls.length - failed,
+      calls: calls.length - failed - abortedN,
       failed_calls: failed,
+      aborted_calls: abortedN,
       switches,
       subtasks: subtasksRun,
       model_mix: mix,
@@ -8047,22 +8183,28 @@ function router(pi) {
     policy = loadPolicy(findPolicy(ctx.cwd));
     engine = pickEngine();
     if (!policy.routing_enabled) enabled = false;
+    signals = new SignalTracker({ explorationTurns: policy.signals?.exploration_turns ?? 0 });
+    for (const [prov, vars] of Object.entries(policy.key_rotation ?? {})) {
+      keyValues[prov] = vars.map((v) => process.env[v]).filter((v) => typeof v === "string" && v.trim().length > 0);
+      keyIndex[prov] = 0;
+    }
     if (process.env.PI_ROUTER_OFF === "1") launchPin = { name: "launch-pinned", model: modelKey(ctx.model), effort: pi.getThinkingLevel() };
     const runId = process.env.PI_ROUTER_RUN_ID ?? `run-${Date.now()}`;
-    trace = new TraceWriter(process.env.PI_ROUTER_TRACE_DIR ?? join2(ctx.cwd, ".pi", "router-traces"), runId, process.env.PI_ROUTER_TASK_ID ?? "interactive");
+    trace = new TraceWriter(process.env.PI_ROUTER_TRACE_DIR ?? join3(ctx.cwd, ".pi", "router-traces"), runId, process.env.PI_ROUTER_TASK_ID ?? "interactive");
     trace.write("event", {
       event: "plugin_loaded",
-      plugin: "pi-copperline-router@0.1.0",
+      plugin: "pi-copperline-router@0.2.0",
       engine: `${engine.name}@${engine.version}`,
       policy_version: policy.version,
       routing_enabled: enabled,
       start_model: modelKey(ctx.model),
       start_effort: pi.getThinkingLevel(),
-      pi_version: process.env.PI_VERSION ?? null
+      pi_version: process.env.PI_VERSION ?? null,
+      keys_available: Object.fromEntries(Object.entries(keyValues).map(([k, v]) => [k, v.length]))
     });
   });
   const maxCalls = Number(process.env.PI_ROUTER_MAX_CALLS ?? 0) || 0;
-  const goodCalls = () => calls.filter((c) => !c.failed && c.latencyMs >= 0).length;
+  const goodCalls = () => calls.filter((c) => !c.failed && !c.aborted && c.latencyMs >= 0).length;
   pi.on("before_agent_start", async (e) => {
     if (e.messageType === "user" && !taskText) taskText = e.prompt;
     if (maxCalls > 0) {
@@ -8072,6 +8214,12 @@ You have a hard budget of ${maxCalls} model turns. Complete the task and provide
     }
   });
   pi.on("turn_start", async (e, ctx) => {
+    if (capped) {
+      pendingDecision = null;
+      trace.write("event", { event: "turn_after_cap_skipped", pi_turn_index: e.turnIndex, turn: signals.turnCount });
+      ctx.abort();
+      return;
+    }
     const t0 = performance.now();
     const curModel = modelKey(ctx.model);
     currentTier ??= enabled ? policy.tiers.find((t) => t.name === policy.start_tier) : launchPin ?? pinnedTier(policy);
@@ -8094,7 +8242,7 @@ You have a hard budget of ${maxCalls} model turns. Complete the task and provide
     } else if (manualPin) {
       d = { tier: currentTier, rule: "manual_pin", explanation: `An engineer picked ${manualPin} by hand; routing is paused until /route on.`, floorTier: "-", engineTier: null, candidateTier: currentTier.name, switched: false, estimate: null };
     } else {
-      d = decide(policy, { currentTier: currentTier.name, features, touchedPaths: signals.touched, advice, routingEnabled: enabled, recentLatencyMs: latencyByTier, estimate: est });
+      d = decide(policy, { currentTier: currentTier.name, features, touchedPaths: signals.touched, advice, routingEnabled: enabled, recentLatencyMs: latencyByTier, estimate: est, turnsSinceTopGiveUp: topGiveUpTurn === null ? void 0 : signals.turnCount - topGiveUpTurn });
     }
     if (enabled && !manualPin && (coolingUntil[d.tier.model] ?? 0) > now && d.tier.model !== curModel) {
       const keep = policy.tiers.find((t) => t.model === curModel && !((coolingUntil[t.model] ?? 0) > now)) ?? currentTier;
@@ -8116,11 +8264,13 @@ You have a hard budget of ${maxCalls} model turns. Complete the task and provide
       signals.onSwitch();
     }
     if (applied) currentTier = d.tier;
+    if (applied && d.rule === "step_down:top_not_helping") topGiveUpTurn = signals.turnCount;
     const id = trace.nextId("d");
     trace.write("decision", {
       decision_id: id,
       level: "call",
-      turn: e.turnIndex,
+      turn: signals.turnCount,
+      pi_turn_index: e.turnIndex,
       engine: { name: engine.name, version: engine.version, input: { features, task_text_chars: taskText.length }, output: advice },
       policy: { version: policy.version, rule: d.rule, explanation: d.explanation, floor_tier: d.floorTier, engine_tier: d.engineTier, candidate_tier: d.candidateTier },
       from: { model: curModel, effort: pi.getThinkingLevel() },
@@ -8131,12 +8281,28 @@ You have a hard budget of ${maxCalls} model turns. Complete the task and provide
       context_loss: changedModel ? ["thinking blocks of previous model dropped (pi-ai transform-messages)", "provider prompt cache not reusable across models", ...splitModel(curModel).provider !== splitModel(d.tier.model).provider ? ["tool-call ids renormalised and thought signatures stripped (cross-provider)"] : []] : [],
       decide_ms: round(decideMs)
     });
-    recent.push({ ts: (/* @__PURE__ */ new Date()).toISOString(), turn: e.turnIndex, text: d.explanation, rule: d.rule });
+    recent.push({ ts: (/* @__PURE__ */ new Date()).toISOString(), turn: signals.turnCount, text: d.explanation, rule: d.rule });
     if (recent.length > 50) recent.shift();
     const nextTokens = ctx.getContextUsage()?.tokens ?? lastPrefix;
-    await pace(modelKey(ctx.model), e.turnIndex, nextTokens || lastPrefix);
-    pendingDecision = { id, estimate, decidedModel: d.tier.model, startedAt: now };
+    await pace(modelKey(ctx.model), signals.turnCount, nextTokens || lastPrefix);
+    const servedModel = modelKey(ctx.model);
+    pendingDecision = { id, estimate, decidedModel: d.tier.model, startedAt: now, predictedWarm: isWarm(servedModel, prices(ctx, servedModel), cache, Date.now()), prevPrefix: cache.prefixAt?.[servedModel] };
   });
+  function rotateKey(provider, why) {
+    const vars = policy.key_rotation?.[provider];
+    const vals = keyValues[provider];
+    if (!vars || !vals) return null;
+    const next = (keyIndex[provider] ?? 0) + 1;
+    if (next >= vals.length) return null;
+    process.env[vars[0]] = vals[next];
+    keyIndex[provider] = next;
+    for (const m of Object.keys(sentAt)) if (splitModel(m).provider === provider) {
+      sentAt[m] = [];
+      tokensAt[m] = [];
+    }
+    trace.write("event", { event: "key_rotated", provider, env_var: vars[0], to_key: next + 1, of_keys: vals.length, why });
+    return next;
+  }
   pi.on("message_end", async (e, ctx) => {
     const m = e.message;
     if (m.role !== "assistant" || !m.usage) return;
@@ -8146,10 +8312,22 @@ You have a hard budget of ${maxCalls} model turns. Complete the task and provide
     const cost = actualCostUsd(p, u);
     const billed = isFree(served) ? 0 : cost;
     const latency = pendingDecision ? Date.now() - pendingDecision.startedAt : 0;
+    const failed = m.stopReason === "error";
+    const aborted = m.stopReason === "aborted";
     spentUsd += cost;
-    calls.push({ model: served, tier: currentTier?.name ?? "?", latencyMs: latency, input: u.input ?? 0, output: u.output ?? 0, cacheRead: u.cacheRead ?? 0, cacheWrite: u.cacheWrite ?? 0, costUsd: cost, billedUsd: billed, failed: m.stopReason === "error" });
-    if (m.stopReason !== "error") cache.lastCallAt[served] = Date.now();
-    lastPrefix = (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
+    calls.push({ model: served, tier: currentTier?.name ?? "?", latencyMs: latency, input: u.input ?? 0, output: u.output ?? 0, cacheRead: u.cacheRead ?? 0, cacheWrite: u.cacheWrite ?? 0, costUsd: cost, billedUsd: billed, failed, aborted });
+    const prompt = (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
+    let cacheLearning;
+    if (!failed && !aborted && policy.cache_hit_learning && pendingDecision && pendingDecision.decidedModel === served) {
+      const { alpha, prior } = policy.cache_hit_learning;
+      const obs = updateHitRatio(cache, served, pendingDecision.predictedWarm, pendingDecision.prevPrefix, u.cacheRead ?? 0, p.minCacheableTokens ?? 0, alpha, prior);
+      cacheLearning = { predicted_warm: pendingDecision.predictedWarm, prev_prefix: pendingDecision.prevPrefix ?? null, observed_cached_share: obs === null ? null : round(obs), hit_ratio_now: round(cache.hitRatio?.[served] ?? prior) };
+    }
+    if (!failed && !aborted) {
+      cache.lastCallAt[served] = Date.now();
+      (cache.prefixAt ??= {})[served] = prompt;
+    }
+    if (!aborted) lastPrefix = prompt || lastPrefix;
     trace.write("usage", {
       decision_id: pendingDecision?.id ?? null,
       decided_model: pendingDecision?.decidedModel ?? null,
@@ -8158,41 +8336,69 @@ You have a hard budget of ${maxCalls} model turns. Complete the task and provide
       usage: { input: u.input, output: u.output, cache_read: u.cacheRead, cache_write: u.cacheWrite, reasoning: u.reasoning, cost_usd: round(cost), reference_cost_usd: round(cost), billed_usd: round(billed), pi_reported_cost_usd: u.cost?.total ?? null, price_source: p.source },
       latency_ms: latency,
       stop_reason: m.stopReason,
-      provider_error: m.stopReason === "error" ? String(m.errorMessage ?? "").slice(0, 300) : void 0
+      provider_error: failed ? String(m.errorMessage ?? "").slice(0, 300) : void 0,
+      cache_learning: cacheLearning,
+      turn: signals.turnCount
     });
-    if (m.stopReason !== "error") {
+    if (!failed) {
       errorsInARow[served] = 0;
       return;
     }
     (sentAt[served] ??= []).push(Date.now());
     (tokensAt[served] ??= []).push([Date.now(), lastPrefix]);
-    const kind = errorKind(String(m.errorMessage ?? ""));
+    const msg = String(m.errorMessage ?? "");
+    const kind = errorKind(msg);
+    const scope = kind === "429" ? limitScope(msg) : "unknown";
     errorsInARow[served] = (errorsInARow[served] ?? 0) + 1;
     const { after, cooldownMs } = failoverCfg();
-    if (!enabled || manualPin || kind === "other" || kind !== "413" && errorsInARow[served] < after) return;
-    const cur = currentTier ? tierIndex(policy, currentTier.name) : 0;
-    const target = failoverTarget(policy, served, cur, (m2) => (coolingUntil[m2] ?? 0) > Date.now());
-    coolingUntil[served] = Date.now() + cooldownMs;
-    if (!target) {
-      trace.write("event", { event: "failover_unavailable", from_model: served, error_kind: kind, errors_in_a_row: errorsInARow[served] });
-      return;
+    const provider = splitModel(served).provider;
+    let rotated = null;
+    if (kind === "429" && (scope === "day" || errorsInARow[served] >= after)) {
+      rotated = rotateKey(provider, scope === "day" ? "daily limit on the current key" : `${errorsInARow[served]} rate-limit errors in a row`);
+      if (rotated !== null) errorsInARow[served] = 0;
     }
-    const ok = await apply(ctx, target);
-    trace.write("event", { event: "failover", from_model: served, to_tier: target.name, to_model: target.model, error_kind: kind, errors_in_a_row: errorsInARow[served], cooldown_s: cooldownMs / 1e3, applied: ok, why: kind === "413" ? "request too big for this provider; retrying cannot help" : `${errorsInARow[served]} provider errors in a row on ${served}` });
-    if (ok) {
-      currentTier = target;
-      failovers++;
-      switches++;
-      signals.onSwitch();
+    let failedOver = false;
+    const failoverNow = kind === "413" || scope === "day" || errorsInARow[served] >= after;
+    if (rotated === null && enabled && !manualPin && kind !== "other" && failoverNow) {
+      const cur = currentTier ? tierIndex(policy, currentTier.name) : 0;
+      const target = failoverTarget(policy, served, cur, (m2) => (coolingUntil[m2] ?? 0) > Date.now());
+      coolingUntil[served] = Date.now() + cooldownMs;
+      if (!target) {
+        trace.write("event", { event: "failover_unavailable", from_model: served, error_kind: kind, limit_scope: scope, errors_in_a_row: errorsInARow[served] });
+      } else {
+        const ok = await apply(ctx, target);
+        trace.write("event", { event: "failover", from_model: served, to_tier: target.name, to_model: target.model, error_kind: kind, limit_scope: scope, errors_in_a_row: errorsInARow[served], cooldown_s: cooldownMs / 1e3, applied: ok, why: kind === "413" ? "request too big for this provider; retrying cannot help" : scope === "day" ? `daily limit on ${served}; retrying cannot help` : `${errorsInARow[served]} provider errors in a row on ${served}` });
+        if (ok) {
+          currentTier = target;
+          failovers++;
+          switches++;
+          signals.onSwitch();
+          failedOver = true;
+        }
+      }
+    }
+    const retryUseful = rotated !== null || failedOver || kind === "429" && scope !== "day" || kind === "503";
+    if (policy.retry_provider_limits_pi_refuses && retryUseful && piRefusesRetry(msg)) {
+      const why = rotated !== null ? `rotated to key ${rotated + 1}` : failedOver ? `failed over to ${modelKey(ctx.model)}` : `${scope === "minute" ? "per-minute" : "temporary"} provider limit`;
+      trace.write("event", { event: "retry_enabled", model: served, error_kind: kind, limit_scope: scope, why, note: "error text rewritten so Pi retries; the provider's text is in the usage record above" });
+      return { message: { ...m, errorMessage: `429 Too Many Requests (router: ${why}; retry)` } };
     }
   });
   pi.on("tool_execution_start", async (e) => signals.onToolStart(e.toolCallId, e.toolName, e.args));
   pi.on("tool_execution_end", async (e) => signals.onToolEnd(e.toolCallId, e.toolName, e.isError, e.result));
   pi.on("turn_end", async (_e, ctx) => {
     signals.onTurnEnd();
-    if (maxCalls > 0 && goodCalls() >= maxCalls) {
-      trace.write("event", { event: "call_cap", max_calls: maxCalls, good_calls: goodCalls(), failed_calls: calls.filter((c) => c.failed).length });
+    if (maxCalls > 0 && !capped && goodCalls() >= maxCalls) {
+      capped = true;
+      trace.write("event", { event: "call_cap", max_calls: maxCalls, good_calls: goodCalls(), failed_calls: calls.filter((c2) => c2.failed).length });
       ctx.abort();
+      return;
+    }
+    const c = policy.compaction;
+    if (c && enabled && !manualPin && !capped && lastPrefix > c.above_prefix_tokens && signals.turnCount - lastCompactTurn >= c.min_turns_between) {
+      lastCompactTurn = signals.turnCount;
+      trace.write("event", { event: "compaction_requested", prefix_tokens: lastPrefix, above: c.above_prefix_tokens, turn: signals.turnCount });
+      ctx.compact();
     }
   });
   pi.on("session_compact", async (e, ctx) => {
@@ -8219,8 +8425,8 @@ You have a hard budget of ${maxCalls} model turns. Complete the task and provide
     const dir = process.env.PI_ROUTER_TRACE_DIR;
     if (dir) {
       try {
-        writeFileSync(join2(dir, "receipt.json"), JSON.stringify(r, null, 2));
-        writeFileSync(join2(dir, "receipt.txt"), receiptText(r) + "\n");
+        writeFileSync2(join3(dir, "receipt.json"), JSON.stringify(r, null, 2));
+        writeFileSync2(join3(dir, "receipt.txt"), receiptText(r) + "\n");
       } catch {
       }
     }

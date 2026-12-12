@@ -71,14 +71,19 @@ class RoutedPi(Pi):
     # Values come from the host environment (`harbor run --env-file .env`); they are applied
     # per exec by Harbor's Trial and are not written to the job config under runs/.
     _ROUTING_KEY_NAMES = ("GEMINI_API_KEY", "OPENROUTER_API_KEY")
+    # Policy v3.1 key rotation: second keys, copied into the variable Pi reads when the first key hits a
+    # daily limit (policy `key_rotation`). Passed in every mode, like pacing, and only if set on the host.
+    _ROTATION_KEY_NAMES = ("GEMINI_API_KEY_2", "OPENROUTER_API_KEY_2")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        names = list(self._ROTATION_KEY_NAMES)
         if self.options.router_mode == "route":
-            for name in self._ROUTING_KEY_NAMES:
-                value = os.environ.get(name)
-                if value and name not in self._extra_env:
-                    self._extra_env[name] = value
+            names = list(self._ROUTING_KEY_NAMES) + names
+        for name in names:
+            value = os.environ.get(name)
+            if value and name not in self._extra_env:
+                self._extra_env[name] = value
 
     @classmethod
     def resolve_model_connection_config(cls, model_name, resolve_env, **options):  # type: ignore[override]

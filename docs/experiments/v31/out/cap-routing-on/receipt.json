@@ -1,0 +1,27 @@
+{
+  "calls": 3,
+  "failed_calls": 0,
+  "aborted_calls": 1,
+  "switches": 0,
+  "subtasks": 0,
+  "model_mix": {
+    "mock/mock-a": {
+      "calls": 3,
+      "costUsd": 0.0024600000000000004
+    }
+  },
+  "cost_usd": 0.00246,
+  "reference_cost_usd": 0.00246,
+  "actual_spend_usd": 0,
+  "failovers": 0,
+  "paced_seconds_total": 0,
+  "cache_hit_rate": 0.375,
+  "est_cost_if_pinned_usd": 0.00246,
+  "est_cost_if_pinned_label": "ESTIMATE: same tokens and cache pattern repriced at mock/mock-a; a pinned run would take a different path",
+  "est_cost_at_reference_usd": 0.0315,
+  "reference_model": "anthropic/claude-opus-5-5",
+  "router_decide_ms_total": 12.59495,
+  "engine": "rules@1.0.0",
+  "policy_version": "3.1.0",
+  "routing_enabled": true
+}

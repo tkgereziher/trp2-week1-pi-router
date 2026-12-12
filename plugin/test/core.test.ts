@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { callCostUsd, estimateSwitch, isWarm } from "../src/cost.js";
-import { decide, errorKind, failoverTarget, floorFor, globToRegExp, loadPolicy, paceDelayMs, tokenPaceDelayMs, validatePolicy, type DecideInput, type Policy } from "../src/policy.js";
+import { cachedFraction, callCostUsd, estimateSwitch, isWarm, updateHitRatio } from "../src/cost.js";
+import { decide, errorKind, failoverTarget, floorFor, globToRegExp, limitScope, loadPolicy, paceDelayMs, piRefusesRetry, tokenPaceDelayMs, validatePolicy, type DecideInput, type Policy } from "../src/policy.js";
+import { othersRecent } from "../src/pacing.js";
 import { rulesEngine } from "../src/engines/rules.js";
 import { makeLogRegEngine } from "../src/engines/logreg.js";
 import { SignalTracker, exitCodeOf } from "../src/signals.js";
@@ -193,4 +194,121 @@ test("token pacing keeps input tokens per rolling minute under the limit", () =>
   // a single request bigger than the limit waits a full window
   assert.equal(tokenPaceDelayMs([], 100, 500, now), 60_250);
   assert.equal(policy.input_tokens_per_minute?.["google/gemini-3.5-flash-lite"], 225_000);
+});
+
+// ---- v3.1 -------------------------------------------------------------------
+
+test("v3.1 cost model: a learned hit ratio and the minimum cacheable size change the stay price", () => {
+  const g: Prices = { input: 0.3, output: 0, cacheRead: 0.03, cacheWrite: 0, cacheTtlSec: 300, minCacheableTokens: 1024, source: "t" };
+  const shape = { prefixTokens: 20_000, newInputTokens: 0, outputTokens: 0 };
+  // whole prefix cached (v3.0.0 assumption) vs 75% cached
+  assert.equal(Math.round(callCostUsd(g, shape, true) * 1e6), 600);
+  assert.equal(Math.round(callCostUsd(g, shape, true, 0.75) * 1e6), 450 + 1500);
+  const cache: CacheState = { lastCallAt: { m: 0 }, invalidatedAt: {}, hitRatio: { m: 0.75 } };
+  assert.equal(cachedFraction("m", g, cache, 20_000), 0.75);
+  assert.equal(cachedFraction("m", g, cache, 800), 0, "below the minimum nothing is cached");
+  assert.equal(cachedFraction("other", g, cache, 20_000), 1, "no evidence yet: prior of 1");
+  const e = estimateSwitch("m", "m", g, g, shape, cache, 1_000);
+  assert.equal(e.cachedFractionFrom, 0.75);
+  assert.equal(Math.round(e.stayUsd * 1e6), 1950);
+});
+
+test("v3.1 cache learning: predicted-warm calls and surprise cache hits update the ratio", () => {
+  const cache: CacheState = { lastCallAt: {}, invalidatedAt: {} };
+  // predicted warm, provider served half the previous prompt: 1.0 -> 0.85 with alpha 0.3
+  assert.equal(updateHitRatio(cache, "g", true, 20_000, 10_000, 1024, 0.3, 1), 0.5);
+  assert.equal(Math.round(cache.hitRatio!.g * 100), 85);
+  // predicted cold and nothing cached: nothing learned
+  assert.equal(updateHitRatio(cache, "n", false, 20_000, 0, 0, 0.3, 1), null);
+  // predicted cold but the provider cached (OpenRouter in F9): learned
+  assert.equal(updateHitRatio(cache, "n", false, 20_000, 19_000, 0, 0.3, 1), 0.95);
+  // prompt below the minimum cacheable size teaches nothing
+  assert.equal(updateHitRatio(cache, "g", true, 500, 0, 1024, 0.3, 1), null);
+});
+
+test("v3.1 signals: reading counts as progress only while exploring", () => {
+  const s = new SignalTracker({ explorationTurns: 3 });
+  s.onToolStart("1", "bash", { command: "git grep -n foo" });
+  s.onToolEnd("1", "bash", false, {});
+  s.onTurnEnd();
+  assert.equal(s.features(0, 0).turnsWithoutProgress, 0, "a new successful command while exploring is progress");
+  s.onToolStart("2", "bash", { command: "git grep -n foo" });
+  s.onToolEnd("2", "bash", false, {});
+  s.onTurnEnd();
+  assert.equal(s.features(0, 0).turnsWithoutProgress, 1, "repeating the same command is not");
+  s.onToolStart("3", "read", { path: "a.py" });
+  s.onToolEnd("3", "read", false, {});
+  s.onTurnEnd();
+  assert.equal(s.features(0, 0).turnsWithoutProgress, 0);
+  s.onToolStart("4", "read", { path: "b.py" });
+  s.onToolEnd("4", "read", false, {});
+  s.onTurnEnd();
+  assert.equal(s.features(0, 0).turnsWithoutProgress, 1, "past the exploration window reading is not progress");
+  assert.equal(s.turnCount, 4);
+  const old = new SignalTracker();
+  old.onToolStart("1", "read", { path: "a.py" });
+  old.onToolEnd("1", "read", false, {});
+  old.onTurnEnd();
+  assert.equal(old.features(0, 0).turnsWithoutProgress, 1, "explorationTurns 0 keeps v3.0.0 behaviour");
+});
+
+test("v3.1 policy: the top tier steps down when it is not helping, and no-progress alone cannot climb back during the cooldown", () => {
+  assert.equal(policy.version, "3.1.0");
+  const top = base({ currentTier: "frontier", features: feat({ turnsWithoutProgress: 8, turnsSinceSwitch: 8 }) });
+  const d = decide(policy, top);
+  assert.equal(d.rule, "step_down:top_not_helping");
+  assert.equal(d.tier.name, "standard");
+  // floors still hold at the top
+  assert.equal(decide(policy, { ...top, touchedPaths: ["app/auth/x.py"] }).tier.name, "frontier");
+  // after giving up: no-progress alone does not step up again during the cooldown...
+  const after = base({ currentTier: "standard", features: feat({ turnsWithoutProgress: 6 }), turnsSinceTopGiveUp: 3 });
+  assert.notEqual(decide(policy, after).rule, "step_up:signal");
+  // ...but failures still do, and after the cooldown no-progress does again
+  assert.equal(decide(policy, { ...after, features: feat({ consecutiveFailedCommands: 2 }) }).rule, "step_up:signal");
+  assert.equal(decide(policy, { ...after, turnsSinceTopGiveUp: 12 }).rule, "step_up:signal");
+});
+
+test("v3.1 errors: limit scope and Pi's no-retry list", () => {
+  const geminiMinute = '429 You exceeded your current quota, please check your plan and billing details. quotaId: GenerateRequestsPerMinutePerProjectPerModel-FreeTier';
+  const geminiDay = '429 You exceeded your current quota, please check your plan and billing details. quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier';
+  assert.equal(limitScope(geminiMinute), "minute");
+  assert.equal(limitScope(geminiDay), "day");
+  assert.equal(limitScope("429 Rate limit exceeded: free-models-per-day"), "day");
+  // the token-per-minute quota from A's held-out runs (FAILURES.md F5)
+  assert.equal(limitScope('quotaId": "GenerateContentInputTokensPerModelPerMinute-FreeTier'), "minute");
+  assert.equal(limitScope("429 Too Many Requests"), "unknown");
+  assert.equal(piRefusesRetry(geminiMinute), true, "Pi would end the task on Gemini's per-minute 429");
+  assert.equal(piRefusesRetry("503 This model is currently experiencing high demand"), false);
+  assert.equal(piRefusesRetry("429 Too Many Requests (router: per-minute provider limit; retry)"), false, "the rewritten text is retryable");
+});
+
+test("v3.1 shared pacing: only other processes' recent requests on the same model and key count", () => {
+  const now = 100_000;
+  const lines = [
+    { t: now - 10_000, pid: 2, model: "g", key: 0, tokens: 5 },
+    { t: now - 10_000, pid: 1, model: "g", key: 0, tokens: 5 }, // our own
+    { t: now - 70_000, pid: 2, model: "g", key: 0, tokens: 5 }, // too old
+    { t: now - 5_000, pid: 2, model: "g", key: 1, tokens: 5 }, // other key
+    { t: now - 5_000, pid: 3, model: "n", key: 0, tokens: 5 }, // other model
+  ].map((e) => JSON.stringify(e)).join("\n") + "\n{torn";
+  const o = othersRecent(lines, "g", 0, 1, now);
+  assert.equal(o.length, 1);
+  assert.equal(o[0].pid, 2);
+});
+
+test("v3.1 validation: new sections are checked like the switch rules", () => {
+  const clone = (): Policy => JSON.parse(JSON.stringify(policy));
+  assert.doesNotThrow(() => validatePolicy(clone()));
+  const typo = clone();
+  (typo.top_not_helping as unknown as Record<string, number>).cooldown_turn = 3;
+  assert.throws(() => validatePolicy(typo), /top_not_helping\.cooldown_turn is not a known key/);
+  const badAlpha = clone();
+  badAlpha.cache_hit_learning = { alpha: 0, prior: 1 };
+  assert.throws(() => validatePolicy(badAlpha), /alpha must be in/);
+  const badKeys = clone();
+  badKeys.key_rotation = { google: ["gemini key"] };
+  assert.throws(() => validatePolicy(badKeys), /key_rotation\.google/);
+  const v300 = clone();
+  for (const k of ["signals", "top_not_helping", "compaction", "cache_hit_learning", "min_cacheable_prefix_tokens", "key_rotation"]) delete (v300 as unknown as Record<string, unknown>)[k];
+  assert.doesNotThrow(() => validatePolicy(v300), "v3.0.0-style policy without the new sections still loads");
 });

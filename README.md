@@ -8,6 +8,9 @@ cache before it happens, and every decision is written to a JSONL trace.
 [MEMO.md](MEMO.md). How it works: [DESIGN.md](DESIGN.md). Every rule: [POLICY.md](POLICY.md). Claims and their evidence:
 [CLAIMS.md](CLAIMS.md). Failures: [FAILURES.md](FAILURES.md). What is not shown: [KNOWN_GAPS.md](KNOWN_GAPS.md).
 
+> **Branch `v3.1-fixes`:** plugin 0.2.0 and policy v3.1.0 fix what the held-out runs showed ([CHANGES-v3.1.md](CHANGES-v3.1.md)).
+> They are **not evaluated** on any task; every result above is v3.0.0, on `main`. POLICY.md on this branch describes v3.1.0.
+
 **Spend: $0.** Both models run on free tiers: Gemini 3.5 Flash-Lite (Google AI Studio) and Nemotron 3.5 Lightning `:free`
 (OpenRouter). Every call also records a reference cost at published list prices.
 

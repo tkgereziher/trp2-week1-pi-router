@@ -18,6 +18,8 @@ export interface Prices {
   cacheWrite: number;
   /** Cache lifetime in seconds; 0 = unknown/no cache. */
   cacheTtlSec: number;
+  /** Prompts shorter than this are never cached by the provider (policy min_cacheable_prefix_tokens); 0 = no minimum. */
+  minCacheableTokens?: number;
   source: string;
 }
 
@@ -64,6 +66,11 @@ export interface CacheState {
   lastCallAt: Record<string, number>;
   /** model -> epoch ms when its cache was last invalidated (compaction, effort change) */
   invalidatedAt: Record<string, number>;
+  /** model -> share of the previous prompt the provider actually served from cache when the model
+   *  predicted warm, learned in this session (exponential moving average). Missing = policy prior. */
+  hitRatio?: Record<string, number>;
+  /** model -> prompt size (tokens) of the last answered call on that model */
+  prefixAt?: Record<string, number>;
 }
 
 export interface CostEstimate {
@@ -81,6 +88,9 @@ export interface CostEstimate {
   steadySavingPerCallUsd: number;
   /** calls until the premium is repaid; null if it never is */
   paybackCalls: number | null;
+  /** share of the prefix expected to be read from cache on each side (learned hit ratio x warmth x minimum size) */
+  cachedFractionFrom?: number;
+  cachedFractionTo?: number;
 }
 
 export interface PolicyDecision {

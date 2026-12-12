@@ -1,0 +1,11 @@
+{"scenario":"limits","req":1,"key":"fake-key-one","model":"mock-a","reasoning_effort":"medium","answer":"tool"}
+{"scenario":"limits","req":2,"key":"fake-key-one","model":"mock-a","reasoning_effort":"medium","answer":"day"}
+{"scenario":"limits","req":3,"key":"fake-key-two","model":"mock-a","reasoning_effort":"medium","answer":"minute"}
+{"scenario":"limits","req":4,"key":"fake-key-two","model":"mock-a","reasoning_effort":"medium","answer":"tool"}
+{"scenario":"limits","req":5,"key":"fake-key-two","model":"mock-a","reasoning_effort":"medium","answer":"tool"}
+{"scenario":"limits","req":6,"key":"fake-key-two","model":"mock-a","reasoning_effort":"medium","answer":"text"}
+{"scenario":"limits","req":1,"key":"fake-key-one","model":"mock-a","reasoning_effort":"medium","answer":"tool"}
+{"scenario":"limits","req":2,"key":"fake-key-one","model":"mock-a","reasoning_effort":"medium","answer":"day"}
+{"scenario":"cap","req":1,"key":"fake-key-one","model":"mock-a","reasoning_effort":"low","answer":"tool"}
+{"scenario":"cap","req":2,"key":"fake-key-one","model":"mock-a","reasoning_effort":"low","answer":"tool"}
+{"scenario":"cap","req":3,"key":"fake-key-one","model":"mock-a","reasoning_effort":"low","answer":"tool"}

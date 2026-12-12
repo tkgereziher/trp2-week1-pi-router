@@ -7,7 +7,10 @@
 # Change this file through a pull request, bump `version`, and run
 # `scripts/replay.py` over past traces before merging (see REPLAY.md).
 
-version: 3.0.0
+version: 3.1.0
+# v3.1.0 (branch v3.1-fixes, 2026-12-12): fixes from the held-out runs of v3.0.0 (FAILURES.md F6, F8,
+# F9, F10; KNOWN_GAPS "Pacing is per process", "Failover switches provider, never key"). NOT evaluated
+# on any task: every number added below is a design choice, not fitted, and is marked so.
 
 # Routing on or off. When off, every call uses `pinned` below, exactly
 # like plain Pi. Engineers can also turn it off for their own session
@@ -81,6 +84,21 @@ step_up:
   failing_test_runs: 2             # the tests were run and failed twice
   same_file_edits: 4               # the same file was edited 4 times
   turns_without_progress: 5        # 5 turns with no successful edit or passing test
+                                   # (in the opening turns, reading counts as progress: see `signals`)
+
+# v3.1: until the first successful edit, and for at most this many opening turns, a turn that
+# read a file or ran a new command successfully counts as progress. Under v3.0.0 every held-out
+# task stepped up at turn 5-6 while the agent was still reading the code. Not fitted.
+signals:
+  exploration_turns: 8
+
+# v3.1: on the strongest tier with no progress for this many turns, step down one tier: the
+# strongest tier is not paying for itself. For `cooldown_turns` after that, "no progress" alone
+# cannot step up again; failed commands and failing tests still can, and floors still hold.
+# Under v3.0.0, four held-out tasks spent ~15 calls at the top tier and failed anyway. Not fitted.
+top_not_helping:
+  turns_without_progress: 8
+  cooldown_turns: 10
 
 # STEP DOWN one tier only when ALL of these hold:
 step_down:
@@ -110,6 +128,28 @@ subtasks:
 # cached-token counts each provider actually reports (see DESIGN.md).
 cache_ttl_seconds_override:
   google: 300
+  openrouter: 300                  # v3.1: OpenRouter reported cached tokens on 34 of B's 40 calls (F9)
+
+# v3.1: prompts below this size are never cached by the provider. Gemini documents a minimum
+# for implicit caching (1,024 tokens on Flash models; assumed for Flash-Lite). Unknown for
+# OpenRouter's Nemotron route, so 0. Assumptions, not fitted.
+min_cacheable_prefix_tokens:
+  google: 1024
+
+# v3.1: the share of the prompt a warm cache really serves is learned in each session from the
+# cached tokens the provider reports, starting from `prior` (1.0 = the whole prefix, the v3.0.0
+# assumption); `alpha` is the weight of the newest call. Not fitted.
+cache_hit_learning:
+  alpha: 0.3
+  prior: 1.0
+
+# v3.1: with routing on, ask Pi to compact the conversation once the prompt passes this many
+# tokens, at most once every `min_turns_between` turns. Long prompts are paid on every call (under
+# v3.0.0, ytmusicapi-909 reached ~70K tokens and cost 67% more than A). Compaction summarises
+# history and can lose detail. Not fitted.
+compaction:
+  above_prefix_tokens: 64000
+  min_turns_between: 10
 
 # Whether changing only the thinking effort (same model) keeps the cache.
 # "full" = whole prefix stays cached; "system_only" = tools + system stay,
@@ -139,6 +179,22 @@ free_tier_providers: [google, openrouter]
 failover:
   after_errors: 2
   cooldown_seconds: 300
+# v3.1: a DAILY limit (text names a per-day quota) fails over at once: retrying the same key cannot help.
+
+# v3.1: Pi 1.8.0 never retries an error whose text mentions "billing" or "quota exceeded", and
+# Gemini's free-tier per-MINUTE 429 says "billing" (F1, F5). When a retry can succeed (a per-minute
+# or temporary limit, or right after a key rotation or failover), the router rewrites the error
+# text so Pi retries with its usual backoff. The provider's text stays in the trace. Applies with
+# routing on and off.
+retry_provider_limits_pi_refuses: true
+
+# v3.1: several keys per provider. The first name is the variable Pi reads; on a daily limit (or
+# `failover.after_errors` rate limits in a row) the router copies the next key into it and logs
+# `key_rotated` (names and numbers only, never values). Rotation comes before provider failover.
+# Applies with routing on and off. Unset variables are skipped.
+key_rotation:
+  google: [GEMINI_API_KEY, GEMINI_API_KEY_2]
+  openrouter: [OPENROUTER_API_KEY, OPENROUTER_API_KEY_2]
 
 # Requests per rolling minute per model, kept under each free tier's limit.
 # Gemini free tier: Flash models 5 per minute per project (429 on 2026-12-11,
@@ -157,6 +213,11 @@ rate_limits_per_minute:
 # That 429 also mentions billing, so Pi ends the task. Kept 10% under the limit.
 input_tokens_per_minute:
   "google/gemini-3.5-flash-lite": 225000
+
+# v3.1: share the pacing above across Pi processes on one machine (parallel sessions, or a session
+# and its sub-tasks) through a ledger file (PI_ROUTER_PACE_FILE, default in the temp directory).
+# Separate Harbor containers share it only through a mounted file.
+shared_pacing: true
 
 # Reference model for "what this would cost Copperline today", used to
 # reprice every result as a labelled estimate.

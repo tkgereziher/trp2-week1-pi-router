@@ -1,0 +1,6 @@
+Router receipt (rules@1.0.0, policy 3.1.0, routing OFF)
+  4 model calls (+2 failed with a provider error, no work done), 0 switches, 0 sub-tasks
+  model mix: mock/mock-a: 4 calls, $0.0048
+  actual spend: $0.0000   reference cost (list prices): $0.0048   failovers: 0   cache hit rate: 56.3%
+  pinned to mock/mock-a: ~$0.0048 (estimate)
+  router decision time: 5.4 ms total

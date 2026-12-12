@@ -1,0 +1,217 @@
+# TEST COPY of policy/router-policy.yaml v3.1.0 for docs/experiments/v31: models point at the mock provider,
+# pacing limits and price overrides removed, key rotation on the mock provider. Every rule is unchanged.
+# Copperline model-routing policy
+# ---------------------------------------------------------------
+# This file decides which model does each piece of work. The decision
+# engines only give advice; every rule below is applied AFTER that advice,
+# and nothing in a ticket or prompt can lower a model below a floor here.
+#
+# Change this file through a pull request, bump `version`, and run
+# `scripts/replay.py` over past traces before merging (see REPLAY.md).
+
+version: 3.1.0
+# v3.1.0 (branch v3.1-fixes, 2026-12-12): fixes from the held-out runs of v3.0.0 (FAILURES.md F6, F8,
+# F9, F10; KNOWN_GAPS "Pacing is per process", "Failover switches provider, never key"). NOT evaluated
+# on any task: every number added below is a design choice, not fitted, and is marked so.
+
+# Routing on or off. When off, every call uses `pinned` below, exactly
+# like plain Pi. Engineers can also turn it off for their own session
+# with `/route off`.
+routing_enabled: true
+
+# The single model used when routing is off (configuration A's model, at Pi's
+# default effort, which is "medium" in Pi 1.8.0).
+pinned:
+  model: mock/mock-a
+  effort: medium
+
+# Tiers, cheapest first. A "tier" is a model plus how hard it thinks.
+# Only models listed here may ever be chosen. Pool: two models from two
+# providers, both on free tiers, so actual spend is $0 (brief rule since 2026-12-11).
+# Reference prices per 1M tokens, checked 2026-12-11:
+#   google/gemini-3.5-flash-lite               $0.30 in  / $2.50 out (Pi 1.8.0 catalog)
+#   openrouter/nvidia/nemotron-3.5-lightning   $0.025 in / $0.10 out (OpenRouter list price of the paid route)
+# Gap: 12x on input, 25x on output (the brief asks for at least 3x on both).
+# Why this pair (v3.0.0, 2026-12-11 12:45 UTC): v2.0.0 used gemini-3.6-flash, whose free tier
+# allows 20 requests a DAY per project (429 quotaId GenerateRequestsPerDayPerProjectPerModel-FreeTier,
+# value 20), far below a held-out run's ~200 calls. Flash-Lite's free tier is much larger (reported
+# 500/day). Against Flash-Lite, Nemotron Super VL is only 2x cheaper on input, so the cheap model
+# moved to Nemotron Lightning. Also rejected: gemini-4-hydrogen (503), gemini-3.1-flash-lite (503),
+# anthropic/claude-sonnet-5-5 (paid: breaks the $0 rule).
+# The middle tier is the same model as the top one at lower effort, so moving
+# between them changes effort only, never the model.
+tiers:
+  - name: economy
+    model: mock/mock-b
+    effort: low
+  - name: standard
+    model: mock/mock-a
+    effort: low
+  - name: frontier
+    model: mock/mock-a
+    effort: medium
+
+# Where a new task starts before there is any evidence about it.
+start_tier: standard
+
+# Work that touches these paths never runs below the named tier,
+# whatever the engine says or the ticket asks for.
+sensitive_paths:
+  - pattern: "**/payments/**"
+    min_tier: frontier
+    why: Money movement; a wrong change is a customer-facing incident.
+  - pattern: "**/auth/**"
+    min_tier: frontier
+    why: Authentication and permissions.
+  - pattern: "**/migrations/**"
+    min_tier: standard
+    why: Schema changes are hard to undo.
+
+# Spending limit for one task, in US dollars at REFERENCE (list) price; actual
+# spend is $0 on the free tiers, so the ceiling works on what the tokens would cost.
+# At the ceiling every call drops to the cheapest tier the floors allow.
+# Above 80% of it, the ENGINE can no longer step up; failure signals (step_up
+# below) still can, and floors still hold.
+cost_ceiling_per_task_usd: 2.00
+cost_ceiling_soft_fraction: 0.8
+
+# Target time for one model call. If the median of the last 5 calls on a
+# tier is slower than this, the router will not step up to a slower tier
+# for an optional reason (it still steps up for failures).
+latency_target_ms_per_call: 45000
+
+# STEP UP one tier when ANY of these happens in the session:
+step_up:
+  failed_commands_in_a_row: 2      # two shell commands failed back to back
+  failing_test_runs: 2             # the tests were run and failed twice
+  same_file_edits: 4               # the same file was edited 4 times
+  turns_without_progress: 5        # 5 turns with no successful edit or passing test
+                                   # (in the opening turns, reading counts as progress: see `signals`)
+
+# v3.1: until the first successful edit, and for at most this many opening turns, a turn that
+# read a file or ran a new command successfully counts as progress. Under v3.0.0 every held-out
+# task stepped up at turn 5-6 while the agent was still reading the code. Not fitted.
+signals:
+  exploration_turns: 8
+
+# v3.1: on the strongest tier with no progress for this many turns, step down one tier: the
+# strongest tier is not paying for itself. For `cooldown_turns` after that, "no progress" alone
+# cannot step up again; failed commands and failing tests still can, and floors still hold.
+# Under v3.0.0, four held-out tasks spent ~15 calls at the top tier and failed anyway. Not fitted.
+top_not_helping:
+  turns_without_progress: 8
+  cooldown_turns: 10
+
+# STEP DOWN one tier only when ALL of these hold:
+step_down:
+  clean_turns_in_a_row: 4          # 4 turns with no failed command or test
+  require_cache_cold_or_payback_within_calls: 3
+
+# Do NOT switch at all when:
+no_switch:
+  min_turns_between_switches: 3    # avoid flip-flopping
+  # A cheaper model must pay back the cost of rebuilding the prompt cache
+  # within this many calls, or we stay.
+  payback_horizon_calls: 4
+
+# The engine's advice is only used when it is at least this confident.
+# Low-confidence advice can never lower the tier; it is logged and ignored.
+engine_min_confidence: 0.6
+
+# Sub-tasks: work handed to a fresh context with a written spec.
+subtasks:
+  enabled: true
+  default_tier: economy            # a fresh context has a cold cache anyway
+  max_per_task: 4
+
+# Prompt-cache lifetimes, in seconds. Pi's model catalog provides these
+# for Anthropic (300 s); for the others it has none, so the values below
+# are ASSUMPTIONS from provider documentation and are checked against the
+# cached-token counts each provider actually reports (see DESIGN.md).
+cache_ttl_seconds_override:
+  google: 300
+  openrouter: 300                  # v3.1: OpenRouter reported cached tokens on 34 of B's 40 calls (F9)
+
+# v3.1: prompts below this size are never cached by the provider. Gemini documents a minimum
+# for implicit caching (1,024 tokens on Flash models; assumed for Flash-Lite). Unknown for
+# OpenRouter's Nemotron route, so 0. Assumptions, not fitted.
+min_cacheable_prefix_tokens:
+  google: 1024
+
+# v3.1: the share of the prompt a warm cache really serves is learned in each session from the
+# cached tokens the provider reports, starting from `prior` (1.0 = the whole prefix, the v3.0.0
+# assumption); `alpha` is the weight of the newest call. Not fitted.
+cache_hit_learning:
+  alpha: 0.3
+  prior: 1.0
+
+# v3.1: with routing on, ask Pi to compact the conversation once the prompt passes this many
+# tokens, at most once every `min_turns_between` turns. Long prompts are paid on every call (under
+# v3.0.0, ytmusicapi-909 reached ~70K tokens and cost 67% more than A). Compaction summarises
+# history and can lose detail. Not fitted.
+compaction:
+  above_prefix_tokens: 64000
+  min_turns_between: 10
+
+# Whether changing only the thinking effort (same model) keeps the cache.
+# "full" = whole prefix stays cached; "system_only" = tools + system stay,
+# messages are rebuilt. Hypotheses to be confirmed from traces.
+effort_change_cache:
+  anthropic: system_only
+  google: full
+  openrouter: none
+
+# Prices: taken from Pi 1.8.0's model catalog (USD per million tokens).
+# Put a model here only to override the catalog, and say why.
+price_overrides: {}
+
+# Providers billed at $0 for this project (free tiers). Every call still gets a
+# reference cost at the prices above; receipts report both.
+free_tier_providers: [mock]
+
+# Provider errors. Pi retries a failed call itself (3 tries, backoff 2 s, 4 s, 8 s).
+# With routing on, after this many errors in a row on one model (429 rate limit,
+# 503 overloaded), the router moves to the nearest tier on the OTHER provider and
+# rests the failed model. A 413 (request too big) moves at once: retrying cannot help.
+failover:
+  after_errors: 2
+  cooldown_seconds: 300
+# v3.1: a DAILY limit (text names a per-day quota) fails over at once: retrying the same key cannot help.
+
+# v3.1: Pi 1.8.0 never retries an error whose text mentions "billing" or "quota exceeded", and
+# Gemini's free-tier per-MINUTE 429 says "billing" (F1, F5). When a retry can succeed (a per-minute
+# or temporary limit, or right after a key rotation or failover), the router rewrites the error
+# text so Pi retries with its usual backoff. The provider's text stays in the trace. Applies with
+# routing on and off.
+retry_provider_limits_pi_refuses: true
+
+# v3.1: several keys per provider. The first name is the variable Pi reads; on a daily limit (or
+# `failover.after_errors` rate limits in a row) the router copies the next key into it and logs
+# `key_rotated` (names and numbers only, never values). Rotation comes before provider failover.
+# Applies with routing on and off. Unset variables are skipped.
+key_rotation:
+  mock: [MOCK_KEY, MOCK_KEY_2]
+
+# Requests per rolling minute per model, kept under each free tier's limit.
+# Gemini free tier: Flash models 5 per minute per project (429 on 2026-12-11,
+# quotaId GenerateRequestsPerMinutePerProjectPerModel-FreeTier); Flash-Lite 15 per minute (reported).
+# Pi 1.8.0 does NOT retry that 429 (its text mentions "billing", which Pi treats
+# as a lasting quota error) and ends the task, so the router must not trigger it.
+# OpenRouter :free models: 20 per minute. Applies in every configuration.
+rate_limits_per_minute: {}
+
+# Input tokens per rolling minute per model. Gemini's free tier also caps input
+# tokens at 250,000 per minute (429 on 2026-12-11, quotaId
+# GenerateContentInputTokensPerModelPerMinute-FreeTier). Pi resends the whole
+# conversation (40-60K tokens) on every call, so 12 calls a minute would send ~600K.
+# That 429 also mentions billing, so Pi ends the task. Kept 10% under the limit.
+input_tokens_per_minute: {}
+
+# v3.1: share the pacing above across Pi processes on one machine (parallel sessions, or a session
+# and its sub-tasks) through a ledger file (PI_ROUTER_PACE_FILE, default in the temp directory).
+# Separate Harbor containers share it only through a mounted file.
+shared_pacing: true
+
+# Reference model for "what this would cost Copperline today", used to
+# reprice every result as a labelled estimate.
+reference_model: anthropic/claude-opus-5-5
