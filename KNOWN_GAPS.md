@@ -19,6 +19,10 @@ What this submission does not show, and why. Each gap says what it costs the rea
 | **Tuning-set format differs from held-out**: tuning excluded `_interface` tasks on purpose; 4 of the 5 held-out tasks are `_interface` variants | The held-out list arrived after the tuning set was fixed | Moot in practice, since no tuning runs happened. Recorded because the policy's thresholds were set without seeing this task format |
 | **One held-out task was in the tuning set** (`copier-org__copier-2646`) | Both came from the same dataset window | Removed from tuning before any tuning run, so no tuning result could have seen it (`HELDOUT.md`) |
 | **Configuration C (Pi with pi-jev-router) skipped** | Needs a Vercel AI Gateway key, which this project does not have | No comparison with Jev's router |
+| **No held-out run used a sub-task** (no `delegate` call, 0 sub-task decisions in `traces/D/summary.json`) | Nothing in the router asks the agent to delegate; the model never chose the tool on these tasks | Level-2 routing (written spec, fresh context, economy tier plus floors) is shown by code and DESIGN.md only, not by a held-out trace |
+| **No held-out run reached compaction** (no `compaction` event in any trace) | Every task stopped at the 20-call cap with prompts under Pi's compaction threshold | Treating compaction as a cache reset is shown by the code only (`index.ts` `session_compact`) |
+| **No held-out run reached a sensitive-path floor** (every Best decision has `floor_tier: economy`) | No tool call targeted an `auth/`, `payments/` or `migrations/` path | Floors are shown by unit tests 4 and 5 only (CLAIMS.md claim 2) |
+| **Every configuration's system prompt carries one extra sentence**: the call budget ("You have a hard budget of 20 model turns…", `index.ts:242`) | The cap must be the same for A, B and Best, and the model should know it | A, B and Best differ from plain Pi by that sentence, identically. It is the plugin's only change to what Pi sends (DESIGN.md, "Compaction") |
 | **All tasks are Python** | The leaderboard dataset is Python-only | Nothing is shown about other languages |
 
 ## Cost

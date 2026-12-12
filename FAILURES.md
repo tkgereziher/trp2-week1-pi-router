@@ -10,6 +10,16 @@ Every failure seen this week in the plugin, its harness and the free-tier setup.
 | thinking-blocks-dropped (0.20) | **No** | The prediction assumed an Anthropic model in the pool. Under the $0 rule (2026-12-11) the pool became Gemini plus Nemotron, both called without Anthropic's thinking-block rule. On held-out tasks Best switched provider once inside a tool loop, Gemini → Nemotron on pyinfra-1679 at turn 14, with reasoning on: all 6 Nemotron calls after it were answered (`stop_reason` toolUse, no provider error), and every answered call in Best was served by the decided model (`served_matches_decision` 100 of 100, `traces/D/summary.json`). The specific risk the prediction named, Anthropic's thinking-block rule, was never tested, because no Anthropic model was in the pool. |
 | budget-per-process (0.05) | **Yes, in the harness; the plugin's own pacer has the same weakness** | See F1 below. Two Pi processes on one Google project together broke Gemini's 5-requests-per-minute free limit. The plugin had no request budget then. The pacer added in response (`32490b7`) is itself per process, so it cannot coordinate two parallel runs; the runs were serialised instead. |
 
+**Brier score (Brier 1950).** Outcome 1 if the incident happened in my runs, 0 if not:
+((0.30 − 0)² + (0.20 − 0)² + (0.05 − 1)²) ÷ 3 = (0.090 + 0.040 + 0.9025) ÷ 3 = **0.344**. That is worse than the 0.25 that
+answering 0.5 to every incident would score. Almost all of it comes from one miss: I put 0.05 on budget-per-process and
+it happened, because I reasoned about the plugin's own per-task cost ceiling and did not count the harness running two
+Pi processes on one Google key (F1). The two incidents I rated more likely did not happen, for reasons that came after
+the predictions: validation for misspelled switch keys landed before any held-out run (`57c1f00`), and the $0 rule
+removed the Anthropic model that thinking-blocks-dropped depended on. Counting budget-per-process as "happened" is
+the strict reading: at the time the plugin had no request budget at all, so the incident came from the harness. Read
+the other way, the score would be (0.090 + 0.040 + 0.0025) ÷ 3 = 0.044; I report 0.344.
+
 ## Failures in order
 
 | # | When (UTC) | What happened | Cause | Fix | Evidence |
