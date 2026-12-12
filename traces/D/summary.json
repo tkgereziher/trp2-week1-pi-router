@@ -1,0 +1,48 @@
+{
+ "config": "D",
+ "scored_trials": [
+  "copier-org__copier-2646__SyD5Eoj",
+  "nesquena__hermes-webui-330_inter__CZzQipx",
+  "olofk__fusesoc-776_interface__2Wb2VoZ",
+  "pyinfra-dev__pyinfra-1679_interf__yox4LSa",
+  "sigma67__ytmusicapi-909_interfac__gaaM6NH"
+ ],
+ "decisions": 106,
+ "rules_fired": {
+  "stay:low_confidence": 48,
+  "stay:engine_agrees": 43,
+  "start_tier": 5,
+  "step_up:signal": 5,
+  "step_down": 2,
+  "no_switch:too_soon": 2,
+  "engine_up": 1
+ },
+ "model_switches_by_policy": 2,
+ "effort_changes": 7,
+ "failovers": 0,
+ "subtask_decisions": 0,
+ "served_matches_decision": {
+  "true": 100,
+  "false": 0
+ },
+ "estimate_vs_reported": {
+  "calls_checked": 100,
+  "by_path": {
+   "stay": 99,
+   "switch": 1
+  },
+  "actual_over_predicted_cost": {
+   "median": 1.408,
+   "p10": 0.5215,
+   "p90": 3.6826999999999996
+  },
+  "cache_prediction": {
+   "warm_and_cached": 69,
+   "warm_but_not_cached": 20,
+   "cold_but_cached": 5,
+   "cold_and_not_cached": 6
+  },
+  "cached_tokens_predicted": 2044620,
+  "cached_tokens_reported": 1847819
+ }
+}

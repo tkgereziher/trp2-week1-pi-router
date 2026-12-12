@@ -1,0 +1,26 @@
+{
+  "calls": 21,
+  "failed_calls": 0,
+  "switches": 1,
+  "subtasks": 0,
+  "model_mix": {
+    "google/gemini-3.5-flash-lite": {
+      "calls": 21,
+      "costUsd": 0.04257743999999999
+    }
+  },
+  "cost_usd": 0.042577,
+  "reference_cost_usd": 0.042577,
+  "actual_spend_usd": 0,
+  "failovers": 0,
+  "paced_seconds_total": 67.355,
+  "cache_hit_rate": 0.773289,
+  "est_cost_if_pinned_usd": 0.042577,
+  "est_cost_if_pinned_label": "ESTIMATE: same tokens and cache pattern repriced at google/gemini-3.5-flash-lite; a pinned run would take a different path",
+  "est_cost_at_reference_usd": 0.466422,
+  "reference_model": "anthropic/claude-opus-5-5",
+  "router_decide_ms_total": 10.925927,
+  "engine": "rules@1.0.0",
+  "policy_version": "3.0.0",
+  "routing_enabled": true
+}

@@ -1,39 +1,42 @@
 {
  "config": "B",
  "scored_trials": [
+  "copier-org__copier-2646__FAQsfcV",
   "nesquena__hermes-webui-330_inter__kYyUDiV",
-  "pyinfra-dev__pyinfra-1679_interf__fqEwdm2"
+  "olofk__fusesoc-776_interface__MQvEcWD",
+  "pyinfra-dev__pyinfra-1679_interf__fqEwdm2",
+  "sigma67__ytmusicapi-909_interfac__Bo9Rub6"
  ],
- "decisions": 43,
+ "decisions": 106,
  "rules_fired": {
-  "routing_off:launch_model": 43
+  "routing_off:launch_model": 106
  },
  "model_switches_by_policy": 0,
  "effort_changes": 0,
  "failovers": 0,
  "subtask_decisions": 0,
  "served_matches_decision": {
-  "true": 40,
+  "true": 100,
   "false": 0
  },
  "estimate_vs_reported": {
-  "calls_checked": 40,
+  "calls_checked": 100,
   "by_path": {
-   "stay": 40,
+   "stay": 100,
    "switch": 0
   },
   "actual_over_predicted_cost": {
-   "median": 0.271,
-   "p10": 0.20579999999999998,
-   "p90": 1.0333
+   "median": 0.316,
+   "p10": 0.22400000000000003,
+   "p90": 0.962
   },
   "cache_prediction": {
    "warm_and_cached": 0,
    "warm_but_not_cached": 0,
-   "cold_but_cached": 34,
-   "cold_and_not_cached": 6
+   "cold_but_cached": 87,
+   "cold_and_not_cached": 13
   },
   "cached_tokens_predicted": 0,
-  "cached_tokens_reported": 977856
+  "cached_tokens_reported": 1795200
  }
 }

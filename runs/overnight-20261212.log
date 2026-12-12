@@ -1,0 +1,35 @@
+env files written
+18:32:11 waiting 332 min for 00:05 UTC
+00:32:21 after reset? key1=50 key2=50
+00:32:21 OpenRouter remaining: key1=50 key2=50
+00:32:21 START B copier-org__copier-2646 (attempt 1, overnight-key1.env, 50 left)
+00:36:56 END   B copier-org__copier-2646 -> runs/B-heldout-20261212-033222 (scored passed: 1 0)
+00:36:57 OpenRouter remaining: key1=30 key2=50
+00:36:58 START B olofk__fusesoc-776_interface (attempt 1, overnight-key2.env, 50 left)
+00:40:28 END   B olofk__fusesoc-776_interface -> runs/B-heldout-20261212-033658 (scored passed: 1 0)
+00:40:29 OpenRouter remaining: key1=30 key2=34
+00:40:29 START B sigma67__ytmusicapi-909_interface (attempt 1, overnight-key2.env, 34 left)
+00:44:05 END   B sigma67__ytmusicapi-909_interface -> runs/B-heldout-20261212-034029 (scored passed: 1 0)
+00:44:07 OpenRouter remaining: key1=30 key2=14
+00:44:07 START D nesquena__hermes-webui-330_interface (attempt 1, overnight-key1.env, 30 left)
+00:48:30 END   D nesquena__hermes-webui-330_interface -> runs/D-heldout-20261212-034407 (scored passed: 1 0)
+00:48:31 OpenRouter remaining: key1=30 key2=10
+00:48:32 START D pyinfra-dev__pyinfra-1679_interface (attempt 1, overnight-key1.env, 30 left)
+00:52:37 END   D pyinfra-dev__pyinfra-1679_interface -> runs/D-heldout-20261212-034832 (scored passed: 1 0)
+00:52:38 OpenRouter remaining: key1=30 key2=10
+00:52:38 START D copier-org__copier-2646 (attempt 1, overnight-key1.env, 30 left)
+00:59:57 END   D copier-org__copier-2646 -> runs/D-heldout-20261212-035239 (scored passed: 1 1)
+00:59:58 OpenRouter remaining: key1=24 key2=10
+00:59:59 START D olofk__fusesoc-776_interface (attempt 1, overnight-key1.env, 24 left)
+01:05:27 END   D olofk__fusesoc-776_interface -> runs/D-heldout-20261212-035959 (scored passed: 1 0)
+01:05:29 OpenRouter remaining: key1=24 key2=10
+01:05:29 START D sigma67__ytmusicapi-909_interface (attempt 1, overnight-key1.env, 24 left)
+01:12:48 END   D sigma67__ytmusicapi-909_interface -> runs/D-heldout-20261212-040530 (scored passed: 1 0)
+01:12:48 ALL DONE
+| Config | Passed | Actual spend | Reference cost per passed task | of which cached in / uncached in / output | Cache hit rate | Median latency per LLM call | Median wall-clock per task | Switches |
+|---|---|---|---|---|---|---|---|---|
+| A | 1/5 | $0.00 | $0.3960 | $0.0478 / $0.2199 / $0.1284 | 68.5% | 2.8 s | 3.3 min | 0 (0 failover) |
+| B | 0/5 | $0.00 | n/a (no task passed) | n/a | 83.6% | 1.9 s | 1.3 min | 0 (0 failover) |
+| D | 1/5 | $0.00 | $0.3318 | $0.0534 / $0.1582 / $0.1201 | 77.1% | 1.7 s | 2.9 min | 8 (0 failover) |
+
+[exited with code 0]
