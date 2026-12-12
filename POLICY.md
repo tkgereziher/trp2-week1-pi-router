@@ -1,7 +1,7 @@
 # Routing policy (v3.1.0, branch `v3.1-fixes`)
 
 > **This is the v3.1.0 policy on the `v3.1-fixes` branch. It has not been run on any task.** Every held-out result
-> in RESULTS.md comes from v3.0.0 (`main`). v3.1.0 fixes what those runs showed (FAILURES.md F6, F8, F9, F10, and two
+> in RESULTS.md comes from v3.0.0 (`master`). v3.1.0 fixes what those runs showed (FAILURES.md F6, F8, F9, F10, and two
 > KNOWN_GAPS rows); the changes are marked **v3.1** below. Its new numbers are design choices, not fitted.
 
 The policy is one readable file, [`policy/router-policy.yaml`](policy/router-policy.yaml). The plugin loads it at session start and refuses to start if it is invalid. Every rule below is listed with the setting that controls it and the code that applies it. Line numbers refer to `plugin/src/` on this branch.

@@ -1,6 +1,6 @@
 # v3.1: fixes from the v3.0.0 held-out runs (branch `v3.1-fixes`)
 
-**Not evaluated on any task.** RESULTS.md, CLAIMS.md and MEMO.md describe v3.0.0, the code on `main` that produced
+**Not evaluated on any task.** RESULTS.md, CLAIMS.md and MEMO.md describe v3.0.0, the code on `master` that produced
 them. Re-running v3.1 on the held-out tasks to pick its settings would tune the router on the evaluation set, so its
 new numbers are design choices, marked "not fitted" in `policy/router-policy.yaml`. The next step is a tuning-set run
 (`tasks/TUNING.md`), then `scripts/fit_logreg.py`, then a fresh held-out comparison.
