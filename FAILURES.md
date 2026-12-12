@@ -7,7 +7,7 @@ Every failure seen this week in the plugin, its harness and the free-tier setup.
 | Incident (P predicted) | Happened? | Evidence |
 |---|---|---|
 | spec-field-renamed (0.30) | **No** | Validation for missing and misspelled `step_up` / `step_down` / `no_switch` keys landed on 2026-12-11 (`57c1f00`, unit test 12), before any held-out run. The policy changed three times after that (v1.2.0, v2.0.0, v3.0.0). Each version loaded without error. The aborted D trial's trace shows the rules firing with the file's values (`step_up:signal`, `stay:low_confidence`: `runs/aborted/D-heldout-20261211-152752`); Best's held-out traces are checked the same way. |
-| thinking-blocks-dropped (0.20) | **No** | The prediction assumed an Anthropic model in the pool. Under the $0 rule (2026-12-11) the pool became Gemini plus Nemotron, both called without Anthropic's thinking-block rule. Whether Best switched providers on held-out tasks, and whether any request was rejected afterwards, is checked from its traces (`served_matches_decision`, provider errors after a switch); see "Best (D)" below. The specific risk the prediction named cannot occur without an Anthropic model. |
+| thinking-blocks-dropped (0.20) | **No** | The prediction assumed an Anthropic model in the pool. Under the $0 rule (2026-12-11) the pool became Gemini plus Nemotron, both called without Anthropic's thinking-block rule. On held-out tasks Best switched provider once inside a tool loop, Gemini → Nemotron on pyinfra-1679 at turn 14, with reasoning on: all 6 Nemotron calls after it were answered (`stop_reason` toolUse, no provider error), and every answered call in Best was served by the decided model (`served_matches_decision` 100 of 100, `traces/D/summary.json`). The specific risk the prediction named, Anthropic's thinking-block rule, was never tested, because no Anthropic model was in the pool. |
 | budget-per-process (0.05) | **Yes, in the harness; the plugin's own pacer has the same weakness** | See F1 below. Two Pi processes on one Google project together broke Gemini's 5-requests-per-minute free limit. The plugin had no request budget then. The pacer added in response (`32490b7`) is itself per process, so it cannot coordinate two parallel runs; the runs were serialised instead. |
 
 ## Failures in order
@@ -23,6 +23,8 @@ Every failure seen this week in the plugin, its harness and the free-tier setup.
 | F7 | 12-11 18:06 | B's hermes-webui-330 trial: one call ended with `terminated: other side closed (UND_ERR_SOCKET)` | OpenRouter (or the network) closed the connection mid-response | None needed: Pi retried and the next call succeeded. The trial is valid (20 good calls, verifier ran) | `runs/B-heldout-20261211-204316/nesquena__hermes-webui-330_inter__kYyUDiV/agent/router/router-trace.jsonl` |
 | F8 | every capped trial | The trace and `scripts/results.py` report 21 calls for a trial capped at 20. After the 20th good call the plugin logs `call_cap` and aborts; Pi has already started one more turn, which ends `aborted` with 0 output tokens. The plugin's counter counts that aborted record as a good call, so a second `call_cap` says `good_calls: 21` | **Plugin accounting bug**: `goodCalls()` counts every non-error record, including `aborted` (`plugin/src/index.ts`). No prediction covers it | Not fixed: A ran with this code, and B and Best must run the same. No extra model work is done (0 output tokens), so cost is unaffected; call counts read one high. Recorded in KNOWN_GAPS | Every A and B trace: `call_cap` at 20, an `aborted` usage record with output 0, `call_cap` at 21 |
 | F9 | A and B held-out trials | The switch-cost model's cache assumption is wrong for both models in the pool. **Nemotron (OpenRouter):** predicted cold on all 40 answered B calls; OpenRouter reported cached tokens on 34 of them (0.98M cached tokens, none predicted), so the stay cost came out at a median 0.27× the estimate. **Gemini 3.5 Flash-Lite:** predicted warm on 95 of A's 100 answered calls; 25 had no cached tokens (median prompt 4.1K tokens vs 26K on hits), so actual cost ran a median 1.5× the estimate. Where Gemini did cache, it served 93% of the predicted prefix | **Plugin cost-model bug (policy):** `cache_ttl_seconds_override` sets a lifetime only for `google`; Nemotron falls back to Pi's catalog, which has none, so `isWarm` is always false for it (`plugin/src/index.ts` `prices`, `cost.ts` `isWarm`). For Gemini, the model ignores the provider's minimum prompt size and best-effort implicit caching. No prediction covers it | **Not fixed before Best ran**: the evidence comes from held-out runs, and changing the policy from it would tune on the held-out set. Effect on Best: on Nemotron the router overstates the cost of staying, so leaving the economy tier looks cheaper than it is; on Gemini it understates the cost of staying on small prompts. Fix for the next policy version: an `openrouter` lifetime and a minimum cacheable prefix per provider, then re-check against non-held-out runs | `traces/A/summary.json`, `traces/B/summary.json` (`estimate_vs_reported`); per-call `estimate_check` in `traces/A/`, `traces/B/` |
+| F10 | 12-12 01:09 | Best's ytmusicapi-909 trial: one Gemini call failed with 503 "This model is currently experiencing high demand"; Pi retried it and the trial went on. After the retry the router's decision records restart their `turn` counter at 0 (turns 0–17, then 0–3) | The 503 is the provider's. The restart is Pi's: its retry starts a new agent loop, and the plugin takes `turn` from Pi's event | None needed for the trial: it is valid (20 good calls, verifier ran) and failover correctly did not fire on one error. The restarted counter is cosmetic in this trial (the policy's "turns since switch" uses its own count), but anyone reading `turn` across a retry should use `decision_id` order instead. No prediction covers it | `runs/D-heldout-20261212-040530/sigma67__ytmusicapi-909_interfac__gaaM6NH/agent/router/router-trace.jsonl` (decision `d0018`, `provider_error`) |
+| F11 | 12-12 00:05–00:32 | The overnight job (`B` then `Best` after the OpenRouter reset) started 27 minutes late | My scheduling script waited with one long `sleep` until 00:05 UTC; the laptop suspended for part of the night despite a keep-awake request, and `sleep` does not count suspended time | I ended the stuck wait by hand at 00:32; every job then ran. Harness only: no trial affected. A wait loop that checks the clock every minute would not drift | `runs/overnight-20261212.log` (gap between "waiting 332 min" and the first quota check at 00:32:21) |
 
 ## Baselines and Best on the held-out tasks
 
@@ -32,15 +34,21 @@ Every trial below reached the 20-call cap. Test counts are from each trial's `ve
 
 | Task | A (Gemini 3.5 Flash-Lite, pinned) | B (Nemotron 3.5 Lightning, pinned) | Best (D) |
 |---|---|---|---|
-| hermes-webui-330 | ✗ 4 failed, 4 passed | ✗ 5 failed, 3 passed | ⏳ |
-| pyinfra-1679 | ✗ 3 failed, 10 passed | ✗ 3 failed, 10 passed | ⏳ |
-| copier-2646 | ✓ 7 passed | ⏳ (2026-12-12) | ⏳ |
-| fusesoc-776 | ✗ 1 failed, 14 passed | ⏳ (2026-12-12) | ⏳ |
-| ytmusicapi-909 | ✗ 1 collection error, no test ran | ⏳ (2026-12-12) | ⏳ |
+| hermes-webui-330 | ✗ 4 failed, 4 passed | ✗ 5 failed, 3 passed | ✗ 4 failed, 4 passed (A's four) |
+| pyinfra-1679 | ✗ 3 failed, 10 passed | ✗ 3 failed, 10 passed | ✗ 3 failed, 10 passed (A's three) |
+| copier-2646 | ✓ 7 passed | ✗ 1 failed, 6 passed (`test_cleanup_on_interrupt_during_git_clone`) | ✓ 7 passed |
+| fusesoc-776 | ✗ 1 failed, 14 passed (`test_find_cores_records_parse_errors`) | ✗ same test | ✗ same test |
+| ytmusicapi-909 | ✗ 1 collection error, no test ran (`PlaylistSortOrder` not importable) | ✗ same error | ✗ same error |
 
 - **A:** `runs/A-heldout-20261211-155323/`, `runs/A-heldout-rerun-20261211-161745/`.
-- **B, so far:** `runs/B-heldout-20261211-204316/`, run 2026-12-11 17:43–18:09 UTC at commit `7f84499`. Every call went to
-  `nvidia/nemotron-3.5-lightning:free`, with no switch or failover (pinned). On both tasks B failed where A failed; on
-  pyinfra-1679 it failed the same three SSH-config tests as A (ConnectTimeout and ProxyJump). No plugin failure in these trials beyond F8's call count; F7 was
-  a provider socket error that Pi retried.
-- **B's other three tasks and Best (D) on all five:** run after the 2026-12-12 00:00 UTC OpenRouter reset.
+- **B:** `runs/B-heldout-20261211-204316/` (hermes-webui-330, pyinfra-1679; 2026-12-11 17:43–18:09 UTC) and
+  `runs/B-heldout-20261212-033222/`, `-033658/`, `-034029/` (copier-2646, fusesoc-776, ytmusicapi-909; 2026-12-12
+  00:32–00:44 UTC). Every call went to `nvidia/nemotron-3.5-lightning:free`, with no switch or failover (pinned). B
+  failed all five, including copier-2646, the task A passed. No plugin failure beyond F8's call count; F7 was a
+  provider socket error that Pi retried.
+- **Best (D):** `runs/D-heldout-20261212-034407/` to `-040530/`, 2026-12-12 00:44–01:13 UTC. Best passed copier-2646
+  and failed the other four on exactly the tests A failed. No failover. One provider error, a Gemini 503 that Pi
+  retried (F10). No plugin failure beyond F8's call count and F10's restarted `turn` field. One cross-provider switch
+  (Gemini → Nemotron on pyinfra-1679) with no request rejected afterwards (see the predictions above).
+- All 2026-12-12 jobs ran at the same plugin, policy and adapter code as B's first two tasks; which OpenRouter key each
+  job used is in `runs/overnight-20261212.log`.
