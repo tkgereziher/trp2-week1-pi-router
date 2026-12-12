@@ -1,5 +1,7 @@
 # Design: the routed harness
 
+> **On branch `v3.1-fixes`:** this file describes v3.0.0, the code that produced every held-out result. Rows that v3.1 changes are marked "v3.1 (this branch, not evaluated)"; the full list is in [CHANGES-v3.1.md](CHANGES-v3.1.md).
+
 A Pi 1.8.0 extension (`plugin/`) chooses, before every model call, which model and effort answer it. The choice comes from a readable policy file (`policy/router-policy.yaml`, rules in POLICY.md) and one of two swappable engines. A Harbor adapter (`harbor_agent/routed_pi.py`) runs Pi plus the plugin on SWE-rebench tasks in containers.
 
 ```
@@ -57,7 +59,7 @@ A switch loses the provider prompt cache (never shared across models), the old m
 
 ## Compaction
 
-The plugin leaves compaction to Pi and edits no provider request. On `session_compact` it marks every model's cache cold and resets the prefix size, so the next estimate sees no cache to lose. That makes compaction the cheapest moment to switch, and the payback rule lets a step down through then.
+The plugin leaves compaction to Pi and edits no provider request: it has no `before_provider_request` or `context` handler, so it never rewrites messages, tools or history between calls. Its one change to what Pi sends is made once, when the agent run starts (`before_agent_start`, `index.ts:242`): with a call cap set, it appends one sentence to Pi's system prompt telling the model its budget ("You have a hard budget of 20 model turns…"). The sentence is the same in A, B and Best and never changes during a run, so it does not break the prompt cache. On `session_compact` it marks every model's cache cold and resets the prefix size, so the next estimate sees no cache to lose. That makes compaction the cheapest moment to switch, and the payback rule lets a step down through then. No held-out run reached Pi's compaction threshold (no `compaction` event in any trace), so this path is shown by the code only (KNOWN_GAPS.md).
 
 ## The mid-run finding
 
@@ -66,16 +68,34 @@ A `setModel` or `setThinkingLevel` call in `turn_start` takes effect on **that t
 ## Provider errors, keys and recording
 
 - **Free-tier limits.** Gemini's per-minute 429 says "check your plan and billing details", and Pi 1.8.0 treats any error mentioning billing as permanent: it ends the task without retrying. Failover cannot help after that, so the plugin paces requests under each free tier's per-minute limit, in every configuration (POLICY.md, "Request pacing").
-- **Errors.** Pi retries a call three times (2 s, 4 s, 8 s). With routing on, two 429 or 503 errors in a row on one model, or a single 413, move the next try to the other provider. The failed model then rests 300 s. Every failover is a trace event recording from, to, error kind and count. Pinned baselines (A, B) never fail over.
+- **Errors.** Pi retries a failed call: in these runs up to 8 times, waiting 4 s then doubling, capped at 60 s (Pi's `retry` settings, written by the adapter; Pi 1.8.0's default is 3 tries from 2 s). With routing on, two 429 or 503 errors in a row on one model, or a single 413, move the next try to the other provider. The failed model then rests 300 s. Every failover is a trace event recording from, to, error kind and count. Pinned baselines (A, B) never fail over.
 - **Recording.** Every call gets a `usage` record: provider-reported tokens (input, cache read, cache write, output, reasoning), reference cost at list price with its source, billed amount ($0 on free tiers), Pi's own cost figure, latency, and stop reason. The receipt sums actual spend next to reference cost. `scripts/results.py` rebuilds every number in RESULTS.md from these files.
 - **Replay.** Each `decision` record holds the engine's inputs (all features) and output, the policy version, the rule that fired and its explanation, the floor, the cost estimate, and from/to. Re-running `policy.decide` on those inputs with that policy version gives the same decision. `scripts/merge_traces.py` joins each decision with its usage and the verifier outcome into `traces/`.
 - **Keys.** Keys live only in the repo-root `.env`, which is git-ignored. Harbor reads it on the host. The adapter passes the second provider's key into routed trials as run-time exec env, which Harbor does not write to `runs/`. Before every commit, the staged diff is scanned for key patterns.
+
+## v3.1 on this branch (not evaluated)
+
+The sections above describe v3.0.0, which produced every held-out result. v3.1 (plugin 0.2.0, policy v3.1.0) changes:
+
+- **Switch-cost model.** A warm cache no longer serves the whole prefix: stay = cached share × prefix × cache-read price
+  + the rest of the prefix and new tokens × write-or-input price + output. The cached share is learned per model from
+  the cached tokens each provider reports (starting at 1.0, newest call weighted 0.3), and is 0 below the provider's
+  minimum cacheable prompt (Google 1,024). OpenRouter gets a 300 s cache lifetime. Answers F9.
+- **What the plugin changes.** Still no `before_provider_request` or `context` handler, and the same budget sentence.
+  New: on a provider limit Pi would not retry, `message_end` replaces the **error text** Pi sees, so Pi retries; and with
+  routing on, past 64K prompt tokens the router asks Pi to compact (a compaction still resets every cache estimate).
+- **Errors and keys.** Handled before Pi's retry check: a daily limit rotates to the provider's next key, else fails
+  over at once; the call cap ignores aborted turns and makes no decision after it; `turn` is the router's own count.
+- **Routing.** Reading counts as progress in the opening turns; the top tier steps down after 8 turns without progress.
+- **Tests.** 23 unit tests, and an end-to-end run of Pi 1.8.0 against a mock provider (`docs/experiments/v31/FINDING.md`).
+
+Rules and code lines: POLICY.md on this branch. Evidence per change: CHANGES-v3.1.md.
 
 ## How it was tested
 
 Testing ran in five stages, ending on real coding tasks:
 
-1. **Unit tests:** 16 tests on the policy, cost model, engines, signals, validation, failover and pacing (`plugin/test/`).
+1. **Unit tests:** 16 tests at v3.0.0 on the policy, cost model, engines, signals, validation, failover and pacing (`plugin/test/`); 23 on this branch.
 2. **The mid-run experiment** above.
 3. **Real-size probes:** one request of about 33K tokens per model, ending in a tool call (`runs/probes/`).
 4. **End-to-end Harbor smoke runs** on Monday.

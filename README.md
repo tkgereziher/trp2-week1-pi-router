@@ -35,7 +35,7 @@ Keys go in `.env` at the repo root (git-ignored): `GEMINI_API_KEY` (AI Studio fr
 | Pi | `@earendil-works/pi-coding-agent@1.8.0` | Needs Node ≥ 22.19. Runs only in containers. |
 | Harbor | `harbor==0.28.0` | Stock `Pi` adapter, `harbor/agents/installed/pi.py` |
 | Dataset | `swe-rebench/swe-rebench-leaderboard@sha256:c90d7716…` | Held-out ids in `HELDOUT.md`, `tasks/heldout.txt` |
-| Policy | `policy/router-policy.yaml` v3.0.0 | Rules in `POLICY.md` |
+| Policy | `policy/router-policy.yaml` v3.1.0 on this branch (v3.0.0 on `master`, which produced the results) | Rules in `POLICY.md` |
 | Agent adapter | `harbor_agent.routed_pi:RoutedPi` | Subclass of Harbor's `Pi`; installs the plugin through Pi's extension auto-discovery |
 
 ## Layout

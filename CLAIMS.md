@@ -1,10 +1,12 @@
 # Claims
 
+> **On branch `v3.1-fixes`:** this file describes v3.0.0, the code that produced every held-out result. Rows that v3.1 changes are marked "v3.1 (this branch, not evaluated)"; the full list is in [CHANGES-v3.1.md](CHANGES-v3.1.md).
+
 No claim reaches beyond the five held-out tasks.
 
 Each claim has a confidence and the file that backs it. **High**: the evidence directly shows it, and I re-checked it.
 **Medium**: the evidence shows it on a small sample, or rests on an assumption named in the claim. **Low**: suggested,
-not shown. Unit test numbers refer to `plugin/test/` in file order (16 tests, all passing at the final commit).
+not shown. Unit test numbers refer to `plugin/test/` in file order (16 tests at v3.0.0, the order these numbers use; 23 on this branch, the first 16 unchanged).
 
 ## The plugin does what the brief requires
 
@@ -12,7 +14,7 @@ not shown. Unit test numbers refer to `plugin/test/` in file order (16 tests, al
 |---|---|---|---|
 | 1 | The policy decides and the engines only advise. Two engines (rules, logistic regression) share one interface and swap with no policy change | High | `plugin/src/types.ts` (interface), `plugin/src/policy.ts` `decide`; unit test 9 |
 | 2 | No engine answer and no task text can put Pi below a sensitive-path floor: floors are applied after the engine's advice | High (code and tests). **Not exercised on held-out runs:** no tool call in A, B or Best targeted an `auth/`, `payments/` or `migrations/` path (the words appear only in tool output, e.g. ytmusicapi-909's directory listing), and no Best decision has a floor above economy | `policy.ts` floor step, applied last; unit tests 4 and 5 (injected "trivial typo" text) |
-| 3 | Every policy rule in POLICY.md has code behind it, and a misspelled or missing switch key stops the plugin from loading | High | POLICY.md cites each rule's code; unit test 12 |
+| 3 | Every policy rule in POLICY.md has code behind it, every rule the code applies is in POLICY.md (with the line that applies it), and a misspelled or missing switch key stops the plugin from loading | High | POLICY.md cites each rule's code; unit test 12 |
 | 4 | A model or effort change made in `turn_start` takes effect on that same turn's request, not one call later | High: on the mock provider, and on real calls in Best: 100 of 100 answered calls were served by the decided model and effort, including the 6 calls after the Gemini → Nemotron switch | `docs/experiments/midrun/FINDING.md`; `traces/D/summary.json` (`served_matches_decision`) |
 | 5 | The plugin loads and records in Harbor runs, with routing off (A, B) and on (Best) | High | `plugin_loaded` event in every held-out trace, e.g. `runs/A-heldout-rerun-20261211-161745/copier-org__copier-2646__GFeYryp/agent/router/router-trace.jsonl` line 1 |
 | 6 | The receipt reports model mix, actual spend, reference cost, cache hit rate and the cost of staying pinned to A's model, labelled as an estimate | High | `receipt.txt` in every trial's `agent/router/`; `index.ts` receipt code |
@@ -41,10 +43,10 @@ not shown. Unit test numbers refer to `plugin/test/` in file order (16 tests, al
 
 | # | Claim | Confidence | Evidence |
 |---|---|---|---|
-| 17 | Pi 1.8.0 does not retry Gemini's free-tier 429s, per-minute ones included, because their text mentions "billing", which Pi treats as a lasting quota error. The task ends on the first one | High (seen four times) | FAILURES.md F1, F5; `runs/aborted/D-heldout-20261211-152752`, `runs/A-heldout-20261211-155323` (three trials, flagged by `scripts/results.py`) |
+| 17 | Pi 1.8.0 does not retry Gemini's free-tier 429s, per-minute ones included, because their text mentions "billing", which Pi treats as a lasting quota error. The task ends on the first one | High (seen four times) | FAILURES.md F1, F5; `runs/aborted/D-heldout-20261211-152752`, `runs/A-heldout-20261211-155323` (three trials, flagged by `scripts/results.py`) **v3.1 (this branch, not evaluated):** the plugin now makes Pi retry these when a retry can succeed; the claim about Pi itself is unchanged. |
 | 18 | Gemini's free tier also limits input tokens per minute (250K), which an agent that resends a 40–60K-token conversation hits at about five calls a minute, well before the request limit | High | FAILURES.md F5; fixed by token pacing (`bb7248a`); no A re-run ended on a provider error |
 | 19 | Harbor's `max_turns` counts failed attempts that Pi retries, so provider outages consume the model's turn budget | High | FAILURES.md F4; `runs/aborted/A-heldout-20261211-154738` (21 attempts, 8 failed) |
-| 20 | The call cap holds at 20 successful calls, but the plugin's counter counts the aborted 21st turn (0 output tokens) as a good call, so traces and receipts report 21 | High | In every A and B trace: `call_cap` at 20, an `aborted` usage record with output 0, `call_cap` at 21; FAILURES.md F8 |
+| 20 | The call cap holds at 20 successful calls, but the plugin's counter counts the aborted 21st turn (0 output tokens) as a good call, so traces and receipts report 21 | High | In every A and B trace: `call_cap` at 20, an `aborted` usage record with output 0, `call_cap` at 21; FAILURES.md F8 **v3.1 (this branch, not evaluated):** the counter no longer counts the aborted turn. |
 
 ## Weakest claims
 

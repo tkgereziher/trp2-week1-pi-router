@@ -58,7 +58,7 @@ against a mock provider: `docs/experiments/v31/FINDING.md`.
 |---|---|---|
 | Before each call, wait until the model has had fewer than N requests in the last 60 s. Failed attempts that Pi retries count too. Every wait is a `paced` trace event | `rate_limits_per_minute`: Gemini 3.5 Flash-Lite 12, Nemotron Lightning 16 (free tiers: 15 and 20) | `policy.ts` `paceDelayMs`; `index.ts` `pace()` |
 | Pi's retry budget is the same for every configuration: 8 retries, waiting 4 s then doubling, each wait capped at 60 s. Pi 1.8.0's default of 3 retries gave up during bursts of Gemini 503s | Pi `settings.json` `retry`, written by the adapter | `harbor_agent/routed_pi.py` `PI_RETRY_SETTINGS` |
-| Call cap: at most 20 **successful** model calls per task. Provider errors, retries and **(v3.1)** the turn the cap aborts do not count (FAILURES.md F8). The model is told its budget in the system prompt; at the cap the plugin aborts the run (one `call_cap` event). **v3.1:** a turn Pi starts after the cap gets no decision (`turn_after_cap_skipped`), so no switch is recorded that served no call | `MAX_TURNS=20` → `PI_ROUTER_MAX_CALLS` | `index.ts:268` `goodCalls`, `:280`, `:473` `turn_end`; `scripts/run_config.sh` |
+| Call cap: at most 20 **successful** model calls per task. Provider errors, retries and **(v3.1)** the turn the cap aborts do not count (FAILURES.md F8). The model is told its budget in the system prompt; at the cap the plugin aborts the run (one `call_cap` event). **v3.1:** a turn Pi starts after the cap gets no decision (`turn_after_cap_skipped`), so no switch is recorded that served no call | `MAX_TURNS=20` → `PI_ROUTER_MAX_CALLS` | `index.ts:270` (budget sentence), `:268` `goodCalls`, `:280`, `:473` `turn_end`; `scripts/run_config.sh` |
 | Applies with routing on and off, so every configuration runs under the same limits. **v3.1:** pacing is shared by every Pi process on the machine (parallel sessions, a session and its sub-tasks) through a ledger file, per model and per key. Separate Harbor containers share it only through a mounted `PI_ROUTER_PACE_FILE` | `shared_pacing: true` | `pacing.ts`; `index.ts:117` `pace()` |
 | **v3.1** Compaction: with routing on, once the prompt passes 64,000 tokens, ask Pi to compact the conversation, at most once every 10 turns (`compaction_requested`). Long prompts are paid on every call; compaction summarises history and can lose detail | `compaction` | `index.ts:482` |
 
@@ -86,6 +86,7 @@ against a mock provider: `docs/experiments/v31/FINDING.md`.
 | `/route` | Shows routing on/off, engine, policy version, current model and the last 5 decisions in plain words | `index.ts:526` |
 | `/route off` / `/route on` | Off: pins `pinned` for the rest of the session. On: routing resumes | same |
 | `/route receipt` | Calls, switches, model mix, actual spend, reference cost, failovers, cache hit rate | same |
+| Picking a model by hand (Pi's `/model`, rule `manual_pin`) | Routing pauses: every later decision keeps the engineer's model (`manual_pin`, `manual_model_change` event, a notice in the UI) until `/route on`. Model changes the router makes itself, and Pi restoring a saved model, do not count | `index.ts:505` (`model_select`), `:306` |
 
 ## Engines (advice only)
 
